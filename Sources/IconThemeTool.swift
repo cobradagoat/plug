@@ -10,7 +10,6 @@ import UIKit
 
 private enum IconToolSheet: String, Identifiable {
     case editor
-    case batch
     var id: String { rawValue }
 }
 
@@ -30,8 +29,9 @@ struct IconThemeTool: View {
                     Label(L("Add Custom Icon"), systemImage: "plus.app")
                 }
                 .disabled(model.busy)
-                Button {
-                    activeSheet = .batch
+                NavigationLink {
+                    IconBatchView()
+                        .environmentObject(model)
                 } label: {
                     Label(L("Import .aicon / icon theme"), systemImage: "square.grid.2x2")
                 }
@@ -80,6 +80,18 @@ struct IconThemeTool: View {
                 }
             }
 
+            if !model.log.isEmpty {
+                Section(L("Last Operation")) {
+                    ForEach(Array(model.log.suffix(8).enumerated()), id: \.offset) { pair in
+                        Text(pair.element)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
             if model.hasLayoutBackup || !model.records.isEmpty {
                 Section {
                     if !model.records.isEmpty {
@@ -111,9 +123,6 @@ struct IconThemeTool: View {
                     Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
                 }
                 .environmentObject(model)
-            case .batch:
-                IconBatchView()
-                    .environmentObject(model)
             }
         }
         .overlay { if model.busy { BusyOverlay(title: model.busyTitle, log: model.log) } }

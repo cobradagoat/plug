@@ -89,7 +89,6 @@ struct IconBatchView: View {
     @State private var hideOriginal = true
 
     var body: some View {
-        NavigationStack {
             List {
                 Section {
                     Button(L("Select .aicon / PNG files")) {
@@ -141,12 +140,6 @@ struct IconBatchView: View {
             .navigationTitle(L("Import icon theme"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Cancel")) {
-                        model.clearPendingImport()
-                        dismiss()
-                    }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Apply") + " (\(model.pendingIcons.count))") {
                         let selected = model.pendingIcons
@@ -162,7 +155,6 @@ struct IconBatchView: View {
                     })
                 }
             }
-        }
     }
 
     private func titleBinding(index: Int) -> Binding<String> {
