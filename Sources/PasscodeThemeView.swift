@@ -540,7 +540,6 @@ struct PasscodeThemeView: View {
             communityError = "Download failed: \(error.localizedDescription)"
         }
     }
-}
 
 private struct KeypadThumbnail: View {
     let data: Data
