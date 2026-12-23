@@ -31,8 +31,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.c0br4.plug
         INFOPLIST_FILE: Sources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: 2.1.4
-        CURRENT_PROJECT_VERSION: 6
+        MARKETING_VERSION: 2.2.0
+        CURRENT_PROJECT_VERSION: 7
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Plug-Bridging-Header.h
         CODE_SIGN_ENTITLEMENTS: Sources/Plug.entitlements
         SWIFT_VERSION: "5.0"

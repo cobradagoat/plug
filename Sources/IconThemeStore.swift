@@ -29,6 +29,23 @@ struct HomeScreenApp: Identifiable, Hashable {
     var id: String { bundleID }
 }
 
+struct CommunityTheme: Codable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let author: String?
+    let description: String?
+    let file: String
+    let preview: String?
+    let iconCount: Int?
+    let updatedAt: String?
+    let titles: [String: String]?
+}
+
+struct CommunityThemeLibrary: Codable {
+    let updated: String?
+    let themes: [CommunityTheme]
+}
+
 struct ThemedIconRecord: Identifiable, Codable, Equatable {
     let id: UUID
     let bundleID: String
@@ -42,6 +59,15 @@ struct ThemedIconRecord: Identifiable, Codable, Equatable {
 
 final class IconThemeStore {
     static let shared = IconThemeStore()
+    static let libraryBaseURL = URL(string: "https://jaycetheog081-ux.github.io/iconlibrary/")!
+
+    static func libraryURL(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty else { return nil }
+        if path.hasPrefix("http://") || path.hasPrefix("https://") {
+            return URL(string: path)
+        }
+        return URL(string: path, relativeTo: libraryBaseURL)?.absoluteURL
+    }
 
     private let fm = FileManager.default
     private let libraryRoot = "/private/var/mobile/Library"
@@ -561,7 +587,12 @@ final class IconThemeModel: ObservableObject {
     @Published var pendingIcons: [IconImport] = []
     @Published var importReading = false
     @Published var importFailure: String?
+    @Published var communityThemes: [CommunityTheme] = []
+    @Published var communityLoading = false
+    @Published var communityError: String?
+    @Published var downloadingThemeID: String?
     private var importTask: Task<Void, Never>?
+    private var communityTask: Task<Void, Never>?
 
     var hasLayoutBackup: Bool { IconThemeStore.shared.hasLayoutBackup }
     var backupDate: Date? { IconThemeStore.shared.backupDate }
@@ -614,6 +645,70 @@ final class IconThemeModel: ObservableObject {
         pendingIcons = []
         importFailure = nil
         importReading = false
+    }
+
+    // MARK: - Community themes (jaycetheog081-ux.github.io/iconlibrary)
+
+    func refreshCommunityThemes() async {
+        guard !communityLoading else { return }
+        communityLoading = true
+        communityError = nil
+        defer { communityLoading = false }
+        do {
+            let url = IconThemeStore.libraryBaseURL.appendingPathComponent("themes.json")
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw IconThemeError.io("Theme library returned HTTP \(http.statusCode)")
+            }
+            let library = try JSONDecoder().decode(CommunityThemeLibrary.self, from: data)
+            communityThemes = library.themes
+        } catch {
+            communityError = error.localizedDescription
+        }
+    }
+
+    /// Downloads a community .aicon and loads it into the imported review list.
+    @discardableResult
+    func downloadCommunityTheme(_ theme: CommunityTheme) async -> Bool {
+        guard downloadingThemeID == nil, !busy else { return false }
+        downloadingThemeID = theme.id
+        communityError = nil
+        defer { downloadingThemeID = nil }
+        do {
+            guard let fileURL = IconThemeStore.libraryURL(theme.file) else {
+                throw IconThemeError.invalidInput("Invalid theme file URL")
+            }
+            var request = URLRequest(url: fileURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw IconThemeError.io("Download failed (HTTP \(http.statusCode))")
+            }
+            guard !data.isEmpty else { throw IconThemeError.io("Downloaded theme is empty") }
+            let safeID = theme.id.replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "_", options: .regularExpression)
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("community-\(safeID).aicon")
+            try data.write(to: tmp, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            var titles: [String: String] = [:]
+            for record in records { titles[record.bundleID] = record.title }
+            if let extra = theme.titles {
+                for (key, value) in extra { titles[key] = value }
+            }
+            let merged = titles
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try IconImport.readSources([tmp], titles: merged)
+            }.value
+            importTask?.cancel()
+            pendingIcons = loaded
+            importFailure = nil
+            importReading = false
+            return true
+        } catch {
+            communityError = "Download failed: \(error.localizedDescription)"
+            return false
+        }
     }
 
     func apply(bundleID: String, title: String, iconPNG: Data, hideOriginal: Bool) async {

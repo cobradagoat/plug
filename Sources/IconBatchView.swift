@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Preview PNGs named after bundle identifiers before applying a theme.
+// Imported icon themes + community .aicon library.
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
@@ -83,63 +83,41 @@ struct IconImport: Identifiable {
     }
 }
 
+private enum ThemeImportTab: String, CaseIterable, Identifiable {
+    case imported = "Imported"
+    case community = "Community"
+
+    var id: String { rawValue }
+}
+
 struct IconBatchView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: IconThemeModel
     @State private var hideOriginal = true
+    @State private var tab: ThemeImportTab = .imported
 
     var body: some View {
-            List {
-                Section {
-                    Button(L("Select .aicon / PNG files")) {
-                        beginPicking()
-                    }
-                    .disabled(model.importReading)
-                    if model.importReading {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text(L("Reading archive…"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Toggle(L("Auto-hide original app & replace in place"), isOn: $hideOriginal)
-                } footer: {
-                    Text(L("Select an .aicon archive or PNG files named by Bundle ID, for example com.apple.Maps.png. Review titles before applying."))
-                }
-
-                if let failure = model.importFailure {
-                    Section {
-                        Text(failure)
-                            .font(.caption)
-                            .foregroundStyle(Plug.red)
-                            .fixedSize(horizontal: false, vertical: true)
+        List {
+            Section {
+                Picker("Source", selection: $tab) {
+                    ForEach(ThemeImportTab.allCases) { item in
+                        Text(L(item.rawValue)).tag(item)
                     }
                 }
-
-                if !model.pendingIcons.isEmpty {
-                    Section(L("Icons to apply")) {
-                        ForEach(Array(model.pendingIcons.enumerated()), id: \.element.id) { pair in
-                            HStack(spacing: 12) {
-                                IconThumb(data: pair.element.png)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    TextField(L("Title"), text: titleBinding(index: pair.offset))
-                                    Text(pair.element.id)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                        .onDelete { offsets in
-                            model.pendingIcons.remove(atOffsets: offsets)
-                        }
-                    }
-                }
+                .pickerStyle(.segmented)
             }
-            .navigationTitle(L("Import icon theme"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+
+            if tab == .imported {
+                importedSections
+            } else {
+                communitySections
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(L("Icon Themes"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if tab == .imported {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Apply") + " (\(model.pendingIcons.count))") {
                         let selected = model.pendingIcons
@@ -155,6 +133,211 @@ struct IconBatchView: View {
                     })
                 }
             }
+        }
+        .refreshable {
+            if tab == .community {
+                await model.refreshCommunityThemes()
+            }
+        }
+        .task {
+            if model.communityThemes.isEmpty {
+                await model.refreshCommunityThemes()
+            }
+        }
+        .onChange(of: tab) { _, newTab in
+            if newTab == .community {
+                Task { await model.refreshCommunityThemes() }
+            }
+        }
+    }
+
+    // MARK: - Imported tab
+
+    @ViewBuilder
+    private var importedSections: some View {
+        Section {
+            Button(L("Select .aicon / PNG files")) {
+                beginPicking()
+            }
+            .disabled(model.importReading)
+            if model.importReading {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(L("Reading archive…"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Toggle(L("Auto-hide original app & replace in place"), isOn: $hideOriginal)
+        } footer: {
+            Text(L("Select an .aicon archive or PNG files named by Bundle ID, for example com.apple.Maps.png. Review titles before applying."))
+        }
+
+        if let failure = model.importFailure {
+            Section {
+                Text(failure)
+                    .font(.caption)
+                    .foregroundStyle(Plug.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        if !model.pendingIcons.isEmpty {
+            Section(L("Icons to Apply")) {
+                ForEach(Array(model.pendingIcons.enumerated()), id: \.element.id) { pair in
+                    HStack(spacing: 12) {
+                        IconThumb(data: pair.element.png)
+                        VStack(alignment: .leading, spacing: 2) {
+                            TextField(L("Title"), text: titleBinding(index: pair.offset))
+                            Text(pair.element.id)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .onDelete { offsets in
+                    model.pendingIcons.remove(atOffsets: offsets)
+                }
+            }
+        } else {
+            Section {
+                EmptyStateRow(icon: "square.and.arrow.down",
+                              title: L("No imported theme loaded"),
+                              message: L("Choose an .aicon or PNG files above, or pick a theme from the Community tab."))
+            }
+        }
+    }
+
+    // MARK: - Community tab
+
+    @ViewBuilder
+    private var communitySections: some View {
+        Section {
+            if model.communityLoading && model.communityThemes.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(L("Loading community themes…"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let error = model.communityError, model.communityThemes.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(Plug.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        Task { await model.refreshCommunityThemes() }
+                    } label: {
+                        Label(L("Retry"), systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else if model.communityThemes.isEmpty {
+                EmptyStateRow(icon: "globe",
+                              title: L("No community themes yet"),
+                              message: L("Themes uploaded to the icon library site will appear here."))
+            } else {
+                ForEach(model.communityThemes) { theme in
+                    communityRow(theme)
+                }
+            }
+        } header: {
+            HStack {
+                Text(L("Community Themes"))
+                Spacer()
+                Button {
+                    Task { await model.refreshCommunityThemes() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .disabled(model.communityLoading)
+                .accessibilityLabel(L("Refresh community themes"))
+            }
+        } footer: {
+            Text(L("Fetched live from jaycetheog081-ux.github.io/iconlibrary. New themes uploaded to the website show up here automatically — no app update needed."))
+        }
+
+        if let error = model.communityError, !model.communityThemes.isEmpty {
+            Section {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(Plug.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func communityRow(_ theme: CommunityTheme) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemFill))
+                if let url = IconThemeStore.libraryURL(theme.preview) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        default:
+                            Image(systemName: "square.grid.2x2")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    Image(systemName: "square.grid.2x2")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(theme.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                Text("by " + ((theme.author?.isEmpty == false) ? (theme.author ?? "community") : "community"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let desc = theme.description, !desc.isEmpty {
+                    Text(desc)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let count = theme.iconCount, count > 0 {
+                    Text("\(count) icons · .aicon")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+
+            if model.downloadingThemeID == theme.id {
+                ProgressView()
+                    .padding(.top, 8)
+            } else {
+                Button {
+                    Task {
+                        if await model.downloadCommunityTheme(theme) {
+                            tab = .imported
+                        }
+                    }
+                } label: {
+                    Text(L("Get"))
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Plug.accent)
+                .controlSize(.small)
+                .disabled(model.downloadingThemeID != nil || model.busy)
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func titleBinding(index: Int) -> Binding<String> {
@@ -183,5 +366,29 @@ struct IconBatchView: View {
         if !presented {
             model.importFailure = "Could not open the file picker."
         }
+    }
+}
+
+private struct EmptyStateRow: View {
+    let icon: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 36, height: 36)
+                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
