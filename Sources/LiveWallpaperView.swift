@@ -42,6 +42,20 @@ final class TendiesStaging {
         }
     }
 
+    @discardableResult
+    func store(data: Data, fileName: String) -> URL? {
+        var name = fileName
+        if name.isEmpty { name = "Wallpaper-\(UUID().uuidString).tendies" }
+        let dest = directory.appendingPathComponent(name)
+        do {
+            if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+            try data.write(to: dest, options: .atomic)
+            return dest
+        } catch {
+            return nil
+        }
+    }
+
     func remove(_ url: URL) {
         try? fm.removeItem(at: url)
     }
@@ -52,6 +66,8 @@ final class TendiesStaging {
 }
 
 struct LiveWallpaperView: View {
+    let initialURL: URL?
+    @State private var didHandleInitial = false
     @State private var staged: [URL] = []
     @State private var installed: [PosterStore.InstalledWallpaper] = []
     @State private var busy = false
@@ -60,6 +76,10 @@ struct LiveWallpaperView: View {
     @State private var offerOpenPosterBoard = false
     @State private var showRemoveAllConfirm = false
     @State private var showClearStagedConfirm = false
+
+    init(initialURL: URL? = nil) {
+        self.initialURL = initialURL
+    }
 
     var body: some View {
         List {
@@ -71,7 +91,17 @@ struct LiveWallpaperView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Live Wallpapers")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: reload)
+        .onAppear {
+            reload()
+            if let initialURL, !didHandleInitial {
+                didHandleInitial = true
+                if TendiesStaging.shared.add(initialURL) == nil {
+                    alertMessage = "Could not copy the shared .tendies file."
+                    offerOpenPosterBoard = false
+                }
+                reload()
+            }
+        }
         .overlay {
             if busy {
                 ZStack {
@@ -127,6 +157,12 @@ struct LiveWallpaperView: View {
                 Label("Import .tendies Files", systemImage: "square.and.arrow.down")
             }
             .disabled(busy)
+
+            NavigationLink {
+                CommunityWallpapersView()
+            } label: {
+                Label("Browse Community Wallpapers", systemImage: "globe")
+            }
         } header: {
             Text("Add Wallpapers")
         } footer: {

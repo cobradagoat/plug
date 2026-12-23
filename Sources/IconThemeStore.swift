@@ -155,7 +155,7 @@ final class IconThemeStore {
     }
 
     /// A failed read must never turn into an empty list during a mutation.
-    fileprivate func readRecords() throws -> [ThemedIconRecord] {
+    func readRecords() throws -> [ThemedIconRecord] {
         migrateLegacyIfNeeded()
         guard let data = try Hotd0g.readOptional(recordsURL.path) else {
             return []
@@ -839,7 +839,7 @@ final class IconThemeModel: ObservableObject {
 }
 
 
-func L(_ value: String) -> String { value }
+func L(_ value: String) -> String { PlugLocalization.string(value) }
 
 final class LineCollector: @unchecked Sendable {
     private let lock = NSLock()

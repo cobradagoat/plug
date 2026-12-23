@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ToolsView: View {
     @EnvironmentObject private var model: PlugModel
+    @State private var confirmPanic = false
 
     var body: some View {
         NavigationStack {
@@ -9,48 +10,63 @@ struct ToolsView: View {
                 appearanceSection
                 systemSection
                 securitySection
+                escapeSection
                 deviceSection
             }
             .listStyle(.insetGrouped)
             .plugScreenBackground()
-            .navigationTitle("Tweak")
+            .navigationTitle(L("Tweak"))
+            .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
+                Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: {
+                Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
+            }
+        }
+    }
+
+    private func toolLink(_ tool: PlugTool) -> some View {
+        NavigationLink {
+            tool.destination()
+        } label: {
+            LabeledIcon(icon: tool.icon, title: L(tool.title), tint: tool.tint)
+        }
+        .swipeActions(edge: .leading) {
+            Button {
+                model.toggleFavorite(tool.id)
+            } label: {
+                Label(model.isFavorite(tool.id) ? "Unpin" : "Pin", systemImage: "pin")
+            }
+            .tint(Plug.accent)
+        }
+        .contextMenu {
+            Button {
+                model.toggleFavorite(tool.id)
+            } label: {
+                Label(model.isFavorite(tool.id) ? "Unpin from Home" : "Pin to Home", systemImage: "pin")
+            }
         }
     }
 
     private var appearanceSection: some View {
         Section {
-            NavigationLink { LiquidGlassView() } label: {
-                LabeledIcon(icon: "sparkles", title: "Liquid Glass", tint: Plug.blue)
-            }
-            NavigationLink { IconThemeTool() } label: {
-                LabeledIcon(icon: "app.badge.fill", title: "Icon Themer", tint: Plug.accent)
-            }
-            NavigationLink { PasscodeThemeView() } label: {
-                LabeledIcon(icon: "lock.rotation", title: "Passcode Theme", tint: Plug.purple)
-            }
-            NavigationLink { LiveWallpaperView() } label: {
-                LabeledIcon(icon: "photo.on.rectangle.angled", title: "Live Wallpapers", tint: Plug.orange)
+            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .statusBar]) { tool in
+                toolLink(tool)
             }
         } header: {
-            Text("Appearance")
+            Text(L("Appearance"))
         } footer: {
-            Text("Liquid Glass preference keys, WebClip icon themes, passcode keypad themes (.passthm) and PosterBoard live wallpapers (.tendies).")
+            Text("Liquid Glass preference keys, WebClip icon themes, passcode keypad themes (.passthm), PosterBoard live wallpapers (.tendies) and status bar preferences.")
         }
     }
 
     private var systemSection: some View {
         Section {
-            NavigationLink { GestaltView() } label: {
-                LabeledIcon(icon: "slider.horizontal.3", title: "MobileGestalt", tint: Plug.purple)
-            }
-            NavigationLink { SpringboardToolsView() } label: {
-                LabeledIcon(icon: "square.grid.2x2.fill", title: "SpringBoard", tint: Plug.accent)
-            }
-            NavigationLink { CustomKeysView() } label: {
-                LabeledIcon(icon: "keyboard", title: "Custom Keys", tint: Plug.cyan)
+            ForEach([PlugTool.mobileGestalt, .springboard, .customKeys]) { tool in
+                toolLink(tool)
             }
         } header: {
-            Text("System Tweaks")
+            Text(L("System Tweaks"))
         } footer: {
             Text("MobileGestalt CacheExtra presets, SpringBoard recipes and preferences, and custom preference keys.")
         }
@@ -58,19 +74,42 @@ struct ToolsView: View {
 
     private var securitySection: some View {
         Section {
-            NavigationLink { BlacklistView() } label: {
-                LabeledIcon(icon: "checkmark.seal.fill", title: "Certificate Blacklists", tint: Plug.orange)
+            ForEach([PlugTool.certificateLists, .backupCenter, .settings]) { tool in
+                toolLink(tool)
             }
             Button {
                 model.showEscapeSheet = true
             } label: {
-                LabeledIcon(icon: "lock.open.fill", title: "Escape Chain", tint: Plug.orange)
+                LabeledIcon(icon: "lock.open.fill", title: L("Escape Chain"), tint: Plug.orange)
             }
             .buttonStyle(.plain)
         } header: {
-            Text("Security")
+            Text(L("Security"))
         } footer: {
             Text("KAMUI, worse_query, hotd0g, AirLift and FaceTime/TCC. Each route reports its real status for \(IOSRuntime.version.displayVersionWithBuild).")
+        }
+    }
+
+    private var escapeSection: some View {
+        Section {
+            Button {
+                model.showEscapeSheet = true
+            } label: {
+                LabeledIcon(icon: "lock.open.fill", title: model.escapeActive ? "Escape active · \(model.escapeProvider)" : L("Enable Escape"), tint: Plug.orange)
+            }
+            .buttonStyle(.plain)
+
+            Button(role: .destructive) {
+                confirmPanic = true
+            } label: {
+                LabeledIcon(icon: "exclamationmark.triangle.fill", title: L("Panic Restore"), tint: Plug.red)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy || model.panicBusy)
+        } header: {
+            Text(L("Emergency"))
+        } footer: {
+            Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
         }
     }
 
@@ -79,26 +118,26 @@ struct ToolsView: View {
             Button {
                 model.showLog = true
             } label: {
-                LabeledIcon(icon: "terminal.fill", title: "Log", tint: .gray)
+                LabeledIcon(icon: "terminal.fill", title: L("Log"), tint: .gray)
             }
             .buttonStyle(.plain)
 
             Button {
                 model.respring()
             } label: {
-                LabeledIcon(icon: "arrow.clockwise", title: "Respring SpringBoard", tint: Plug.red)
+                LabeledIcon(icon: "arrow.clockwise", title: L("Respring SpringBoard"), tint: Plug.red)
             }
             .buttonStyle(.plain)
 
             HStack(alignment: .top, spacing: 10) {
-                if model.busy { ProgressView() }
+                if model.busy || model.panicBusy { ProgressView() }
                 Text(model.lastMessage)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
-            Text("Device")
+            Text(L("Device"))
         }
     }
 }

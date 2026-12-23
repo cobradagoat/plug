@@ -157,8 +157,14 @@ private enum ThemeImportTab: String, CaseIterable, Identifiable {
 struct IconBatchView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: IconThemeModel
+    let initialURL: URL?
+    @State private var didHandleInitial = false
     @State private var hideOriginal = true
     @State private var tab: ThemeImportTab = .imported
+
+    init(initialURL: URL? = nil) {
+        self.initialURL = initialURL
+    }
 
     var body: some View {
         List {
@@ -208,6 +214,11 @@ struct IconBatchView: View {
             }
         }
         .task {
+            if let initialURL, !didHandleInitial {
+                didHandleInitial = true
+                tab = .imported
+                model.beginImport(urls: [initialURL])
+            }
             if model.homeApps.isEmpty {
                 await model.refreshApps()
             }

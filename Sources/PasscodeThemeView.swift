@@ -2,8 +2,31 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+struct CommunityPasscodeTheme: Identifiable, Decodable {
+    let name: String
+    let description: String
+    let url: String
+    let preview: String
+    let contact: [String: String]?
+    let version: String?
+
+    var id: String { url }
+    var author: String {
+        let values = (contact ?? [:]).values.filter { !$0.isEmpty }
+        return values.isEmpty ? "cowabun.ga" : values.joined(separator: " · ")
+    }
+}
+
 struct PasscodeThemeView: View {
     @EnvironmentObject private var app: PlugModel
+    let initialURL: URL?
+
+    @State private var didHandleInitial = false
+    @State private var tab = 0
+    @State private var communityThemes: [CommunityPasscodeTheme] = []
+    @State private var communityLoading = false
+    @State private var communityError: String?
+    @State private var downloadingTheme: String?
 
     @State private var digits: [Data] = []
     @State private var themeName = ""
@@ -19,6 +42,11 @@ struct PasscodeThemeView: View {
     @State private var offerRespring = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+    private let communityBase = "https://raw.githubusercontent.com/leminlimez/Cowabunga-explore-repo/main/"
+
+    init(initialURL: URL? = nil) {
+        self.initialURL = initialURL
+    }
 
     private var canApply: Bool {
         digits.count == 10 && snapshot?.canApply == true && !checking && !busy
@@ -26,16 +54,43 @@ struct PasscodeThemeView: View {
 
     var body: some View {
         List {
-            systemSection
-            importSection
-            if !digits.isEmpty { previewSection }
-            actionSection
-            if !logLines.isEmpty { logSection }
+            Section {
+                Picker("Source", selection: $tab) {
+                    Text("Local").tag(0)
+                    Text("Community").tag(1)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            if tab == 0 {
+                systemSection
+                importSection
+                if !digits.isEmpty { previewSection }
+                actionSection
+                if !logLines.isEmpty { logSection }
+            } else {
+                communitySection
+            }
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("Passcode Theme")
         .navigationBarTitleDisplayMode(.inline)
-        .task { refreshKeypad() }
+        .task {
+            refreshKeypad()
+            if let initialURL, !didHandleInitial {
+                didHandleInitial = true
+                loadPasscode(initialURL)
+            }
+            if tab == 1 && communityThemes.isEmpty {
+                await loadCommunity()
+            }
+        }
+        .onChange(of: tab) { _, newValue in
+            if newValue == 1 && communityThemes.isEmpty {
+                Task { await loadCommunity() }
+            }
+        }
         .alert("Passcode Theme", isPresented: Binding(
             get: { errorText != nil || alertMessage != nil },
             set: { if !$0 { errorText = nil; alertMessage = nil; offerRespring = false } }
@@ -346,6 +401,143 @@ struct PasscodeThemeView: View {
                 }
                 refreshKeypad()
             }
+        }
+    }
+}
+
+    // MARK: - Community (cowabun.ga / Cowabunga explore repo)
+
+    @ViewBuilder
+    private var communitySection: some View {
+        Section {
+            if communityLoading && communityThemes.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Loading passcode themes…").foregroundStyle(.secondary)
+                }
+            } else if let communityError, communityThemes.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(communityError).font(.caption).foregroundStyle(Plug.red)
+                    Button("Retry") { Task { await loadCommunity() } }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            } else if communityThemes.isEmpty {
+                Text("No community passcode themes found.").foregroundStyle(.secondary)
+            } else {
+                ForEach(communityThemes) { theme in
+                    communityRow(theme)
+                }
+            }
+            if let communityError, !communityThemes.isEmpty {
+                Text(communityError).font(.caption).foregroundStyle(Plug.red)
+            }
+        } header: {
+            HStack {
+                Text("Community Themes")
+                Spacer()
+                Button {
+                    Task { await loadCommunity() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .disabled(communityLoading)
+            }
+        } footer: {
+            Text("Live passcode themes from the cowabun.ga / Cowabunga Explore library. Tap Get to download a .passthm, decode its 0–9 key images, then review and apply in the Local tab.")
+        }
+    }
+
+    private func communityRow(_ theme: CommunityPasscodeTheme) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemFill))
+                if let url = URL(string: communityBase + theme.preview) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: Image(systemName: "lock.rotation").foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    Image(systemName: "lock.rotation").foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 58, height: 58)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(theme.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Text("by \(theme.author)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if !theme.description.isEmpty {
+                    Text(theme.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+
+            if downloadingTheme == theme.id {
+                ProgressView().padding(.top, 8)
+            } else {
+                Button("Get") {
+                    Task { await downloadCommunity(theme) }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(downloadingTheme != nil || busy)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func loadCommunity() async {
+        guard !communityLoading else { return }
+        communityLoading = true
+        communityError = nil
+        do {
+            guard let url = URL(string: communityBase + "passcode-themes.json") else { throw URLError(.badURL) }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            communityThemes = try JSONDecoder().decode([CommunityPasscodeTheme].self, from: data)
+        } catch {
+            communityError = "Could not load community passcode themes: \(error.localizedDescription)"
+        }
+        communityLoading = false
+    }
+
+    private func downloadCommunity(_ theme: CommunityPasscodeTheme) async {
+        guard downloadingTheme == nil, !busy else { return }
+        downloadingTheme = theme.id
+        communityError = nil
+        defer { downloadingTheme = nil }
+        do {
+            guard let url = URL(string: communityBase + theme.url) else { throw URLError(.badURL) }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            let images = try await Task.detached(priority: .userInitiated) {
+                try ThemeImages.digits(in: data)
+            }.value
+            digits = images
+            themeName = theme.name
+            logLines = []
+            errorText = nil
+            tab = 0
+        } catch {
+            communityError = "Download failed: \(error.localizedDescription)"
         }
     }
 }

@@ -5,6 +5,11 @@ struct PlugApp: App {
     @StateObject private var model = PlugModel.shared
 
     init() {
+        UserDefaults.standard.register(defaults: [
+            "autoRespring": true,
+            "promptBeforeRespring": true,
+            PlugLocalization.languageKey: "system"
+        ])
         // Route AirLift Rust/idevice tracing into the AirLift Log page.
         _ = al_log_init({ _, msg in
             guard let msg else { return }

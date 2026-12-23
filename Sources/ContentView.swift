@@ -8,15 +8,15 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selection) {
             HomeView()
-                .tabItem { Label("Home", systemImage: "house.fill") }
+                .tabItem { Label(L("Home"), systemImage: "house.fill") }
                 .tag(0)
 
             ToolsView()
-                .tabItem { Label("Tweak", systemImage: "wrench.and.screwdriver.fill") }
+                .tabItem { Label(L("Tweak"), systemImage: "wrench.and.screwdriver.fill") }
                 .tag(1)
 
             ExploreView()
-                .tabItem { Label("Presets", systemImage: "sparkles") }
+                .tabItem { Label(L("Presets"), systemImage: "sparkles") }
                 .tag(2)
 
             AirliftTabView()
@@ -28,6 +28,9 @@ struct ContentView: View {
         .task {
             model.autoOpenIfNeeded()
         }
+        .onOpenURL { url in
+            model.handleOpenURL(url)
+        }
         .sheet(isPresented: $model.showEscapeSheet) {
             EscapeSheet()
                 .environmentObject(model)
@@ -37,6 +40,51 @@ struct ContentView: View {
             LogSheet()
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
+        }
+        .sheet(item: $model.deepLink) { link in
+            deepLinkSheet(link)
+                .environmentObject(model)
+                .environmentObject(iconTheme)
+                .preferredColorScheme(.dark)
+        }
+        .alert("Respring now?", isPresented: $model.showRespringPrompt) {
+            Button("Respring Now") { model.acceptRespringPrompt() }
+            Button("Later", role: .cancel) { model.dismissRespringPrompt() }
+        } message: {
+            Text("Changes are ready. Refresh SpringBoard now to see them?")
+        }
+    }
+
+    @ViewBuilder
+    private func deepLinkSheet(_ link: PlugDeepLink) -> some View {
+        switch link.kind {
+        case .iconTheme:
+            NavigationStack {
+                IconBatchView(initialURL: link.url)
+                    .environmentObject(iconTheme)
+            }
+        case .passcodeTheme:
+            NavigationStack {
+                PasscodeThemeView(initialURL: link.url)
+                    .environmentObject(model)
+            }
+        case .liveWallpaper:
+            NavigationStack {
+                LiveWallpaperView(initialURL: link.url)
+                    .environmentObject(model)
+            }
+        case .unknown:
+            NavigationStack {
+                List {
+                    Section("Unsupported File") {
+                        Text("Plug can open .aicon, .passthm and .tendies files. \(link.url.lastPathComponent) was saved to Plug/Incoming.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle("Import")
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.deepLink = nil } } }
+            }
         }
     }
 }

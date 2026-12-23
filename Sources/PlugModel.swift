@@ -465,6 +465,53 @@ struct PlugBlacklistFile: Identifiable {
     let detail: String
 }
 
+struct PlugDeepLink: Identifiable {
+    enum Kind { case iconTheme, passcodeTheme, liveWallpaper, unknown }
+    let id = UUID()
+    let url: URL
+    let kind: Kind
+}
+
+enum StatusBarTweak: String, CaseIterable, Identifiable {
+    case singleTapControlCenter = "SBStatusBarSingleTapOpensControlCenter"
+    case showRSSI = "SBShowRSSI"
+    case showBatteryPercentage = "SBShowBatteryPercentage"
+    case showBuildVersion = "UIStatusBarShowBuildVersion"
+    case freezeClockSecondHand = "SBDisableClockIconSecondsHand"
+    case showClockSeconds = "AppleICUTimeFormatStrings"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .singleTapControlCenter: return "Single-tap opens Control Center"
+        case .showRSSI: return "Numeric signal strength"
+        case .showBatteryPercentage: return "Battery percentage"
+        case .showBuildVersion: return "Show build number"
+        case .freezeClockSecondHand: return "Freeze Clock icon second hand"
+        case .showClockSeconds: return "Show seconds in clock"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .singleTapControlCenter: return "Tap the status bar once to open Control Center."
+        case .showRSSI: return "Show cellular RSSI in dBm instead of signal bars."
+        case .showBatteryPercentage: return "Show the battery percentage in the status bar."
+        case .showBuildVersion: return "Show the current iOS build number in the status bar clock area."
+        case .freezeClockSecondHand: return "Stop the Clock app icon second hand from animating."
+        case .showClockSeconds: return "Use HH:mm:ss for status bar time formats."
+        }
+    }
+
+    var usesGlobalPreferences: Bool {
+        switch self {
+        case .showBuildVersion, .showClockSeconds: return true
+        default: return false
+        }
+    }
+}
+
 // MARK: - Model
 
 final class PlugModel: ObservableObject {
@@ -485,10 +532,16 @@ final class PlugModel: ObservableObject {
     @Published private(set) var lastMessage = "Toolbox is idle."
     @Published private(set) var log: [PlugLogLine] = []
 
-    // Sheets
+    // Sheets & navigation
     @Published var showEscapeSheet = false
     @Published var showLog = false
     @Published var preferredEscape: PlugEscapeChoice = .auto
+    @Published var showRespringPrompt = false
+    @Published var deepLink: PlugDeepLink?
+    @Published var favorites: [String] = []
+
+    // Panic / restore state
+    @Published private(set) var panicBusy = false
 
     // Blacklists
     @Published private(set) var blacklistFiles: [PlugBlacklistFile] = []
@@ -535,6 +588,7 @@ final class PlugModel: ObservableObject {
                 self?.appendLog("[escape] \(line)")
             }
         })
+        favorites = UserDefaults.standard.stringArray(forKey: "plug.favorites") ?? []
         let saved = UserDefaults.standard.integer(forKey: "plug.preferredEscape")
         let restored = PlugEscapeChoice(rawValue: saved) ?? .auto
         if restored.isAvailableOnThisOS {
@@ -648,9 +702,160 @@ final class PlugModel: ObservableObject {
         appendLog("[plug] respring requested")
     }
 
+    // MARK: Favourites, links, respring prompt
+
+    func isFavorite(_ id: String) -> Bool { favorites.contains(id) }
+
+    func toggleFavorite(_ id: String) {
+        if let idx = favorites.firstIndex(of: id) {
+            favorites.remove(at: idx)
+        } else {
+            favorites.append(id)
+        }
+        UserDefaults.standard.set(favorites, forKey: "plug.favorites")
+    }
+
+    func handleOpenURL(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let inbox = docs.appendingPathComponent("Plug/Incoming", isDirectory: true)
+        try? fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+        var name = url.lastPathComponent
+        if name.isEmpty { name = "Imported-\(UUID().uuidString)" }
+        let dest = inbox.appendingPathComponent(name)
+        try? fm.removeItem(at: dest)
+        do {
+            try fm.copyItem(at: url, to: dest)
+        } catch {
+            if let data = try? Data(contentsOf: url) {
+                try? data.write(to: dest, options: .atomic)
+            }
+        }
+        guard fm.fileExists(atPath: dest.path) else {
+            lastMessage = "Could not copy the shared file."
+            return
+        }
+        let ext = dest.pathExtension.lowercased()
+        let kind: PlugDeepLink.Kind
+        switch ext {
+        case "aicon", "zip": kind = .iconTheme
+        case "passthm": kind = .passcodeTheme
+        case "tendies": kind = .liveWallpaper
+        default: kind = .unknown
+        }
+        deepLink = PlugDeepLink(url: dest, kind: kind)
+    }
+
+    func finishRespringFlow() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "promptBeforeRespring") == nil || defaults.bool(forKey: "promptBeforeRespring") {
+            showRespringPrompt = true
+        } else if defaults.object(forKey: "autoRespring") == nil || defaults.bool(forKey: "autoRespring") {
+            respring()
+        }
+    }
+
+    func acceptRespringPrompt() {
+        showRespringPrompt = false
+        respring()
+    }
+
+    func dismissRespringPrompt() {
+        showRespringPrompt = false
+    }
+
+    // MARK: Panic restore
+
+    /// Restores SpringBoard/MobileGestalt/blacklist backups, original icon
+    /// layout, passcode keypad artwork and removes installed wallpapers, then
+    /// resprings. Works even if the escape lease was closed (it reopens it).
+    func performPanicRestore() {
+        guard !panicBusy, !busy else { return }
+        panicBusy = true
+        busy = true
+        showRespringPrompt = false
+        lastMessage = "Panic restore running…"
+        appendLog("[plug] panic restore started")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var lines: [String] = []
+            if !mdc_status().active {
+                let ok = mdc_open(MDCEscapeProviderAuto)
+                lines.append(ok ? "Escape reopened for restore." : "Escape could not be reopened: \(mdc_last_error())")
+            }
+            // Restore all backed-up system files touched by Plug.
+            var restoredPaths = 0
+            let candidates = SpringboardTweak.allCases.flatMap { $0.paths } + [
+                "/var/mobile/Library/Preferences/com.apple.springboard.plist",
+                "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist",
+                "/private/var/Managed Preferences/mobile/.GlobalPreferences.plist",
+                "/private/var/Managed Preferences/mobile/com.apple.springboard.plist",
+                "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist",
+            ]
+            for path in Set(candidates) where mdc_has_backup(path) {
+                if mdc_restore_file(path) { restoredPaths += 1 }
+            }
+            if restoredPaths > 0 { lines.append("Restored \(restoredPaths) system backup(s).") }
+
+            // Blacklist backups.
+            let blacklistRows = mdc_blacklist_restore()
+            let blacklistRestored = blacklistRows.filter { Self.boolValue($0["ok"]) }.count
+            if blacklistRestored > 0 { lines.append("Restored \(blacklistRestored) certificate list backup(s).") }
+
+            // Icons / layout.
+            do {
+                if IconThemeStore.shared.hasLayoutBackup {
+                    try IconThemeStore.shared.restoreAll { lines.append($0) }
+                    lines.append("Restored original Home Screen layout.")
+                } else {
+                    for record in try IconThemeStore.shared.readRecords() {
+                        try? IconThemeStore.shared.restore(record) { lines.append($0) }
+                    }
+                }
+            } catch {
+                lines.append("Icon restore: \(error.localizedDescription)")
+            }
+
+            // Passcode keypad artwork.
+            if KeypadThemeStore.shared.hasBackup {
+                do {
+                    let report = try KeypadThemeStore.shared.restore { _ in }
+                    lines.append("Restored \(report.fileCount) original keypad image(s).")
+                } catch {
+                    lines.append("Passcode restore: \(error.localizedDescription)")
+                }
+            }
+
+            // Remove installed PosterBoard wallpapers staged by Plug.
+            do {
+                try PosterStore.reset { _ in }
+                lines.append("Removed installed custom wallpapers.")
+            } catch {
+                // Nothing installed / no container is fine during panic.
+            }
+
+            mdc_respring()
+            lines.append("Respring requested.")
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.syncEscape()
+                self.panicBusy = false
+                self.busy = false
+                for line in lines { self.appendLog(line) }
+                self.lastMessage = "Panic restore complete. Device is respringing."
+                self.appendLog("[plug] panic restore complete")
+                self.refreshBlacklistStatus()
+            }
+        }
+    }
+
     // MARK: Work runner
 
-    private func runWork(_ start: String, _ work: @escaping () -> [String], after: (() -> Void)? = nil) {
+    private func runWork(_ start: String, _ work: @escaping () -> [String],
+                         respring: Bool = false, after: (() -> Void)? = nil) {
         guard !busy else { return }
         guard escapeActive else {
             lastMessage = "The escape lease is not open. Enable it first."
@@ -681,6 +886,9 @@ final class PlugModel: ObservableObject {
                     self.lastMessage = "No changes."
                 }
                 after?()
+                if failures == 0 && respring {
+                    self.finishRespringFlow()
+                }
             }
         }
     }
@@ -692,14 +900,9 @@ final class PlugModel: ObservableObject {
             lastMessage = "No SpringBoard tweaks selected."
             return
         }
-        runWork("Applying SpringBoard tweaks…") { [weak self] in
+        runWork("Applying SpringBoard tweaks…", respring: respring) { [weak self] in
             guard let self else { return [] }
-            var lines = self.springboardTweaksSync(selections)
-            if respring {
-                mdc_respring()
-                lines.append("SB respring requested.")
-            }
-            return lines
+            return self.springboardTweaksSync(selections)
         }
     }
 
@@ -772,14 +975,9 @@ final class PlugModel: ObservableObject {
             lastMessage = "No SpringBoard preferences selected."
             return
         }
-        runWork("Writing SpringBoard preferences…") { [weak self] in
+        runWork("Writing SpringBoard preferences…", respring: respring) { [weak self] in
             guard let self else { return [] }
-            var lines = self.springboardPrefsSync(selections)
-            if respring {
-                mdc_respring()
-                lines.append("SB respring requested.")
-            }
-            return lines
+            return self.springboardPrefsSync(selections)
         }
     }
 
@@ -804,14 +1002,9 @@ final class PlugModel: ObservableObject {
             lastMessage = "No MobileGestalt tweaks selected."
             return
         }
-        runWork("Writing MobileGestalt CacheExtra…") { [weak self] in
+        runWork("Writing MobileGestalt CacheExtra…", respring: respring) { [weak self] in
             guard let self else { return [] }
-            var lines = self.gestaltSync(selections)
-            if respring {
-                mdc_respring()
-                lines.append("Gestalt respring requested.")
-            }
-            return lines
+            return self.gestaltSync(selections)
         }
     }
 
@@ -978,7 +1171,7 @@ final class PlugModel: ObservableObject {
             lastMessage = "Enter a preference key name."
             return
         }
-        runWork("Writing custom \(globalDomain ? ".GlobalPreferences" : "com.apple.springboard") key…") { [weak self] in
+        runWork("Writing custom \(globalDomain ? ".GlobalPreferences" : "com.apple.springboard") key…", respring: respring) { [weak self] in
             guard let self else { return [] }
             let path = globalDomain
                 ? "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
@@ -990,10 +1183,6 @@ final class PlugModel: ObservableObject {
                 lines.append("CUSTOM \(globalDomain ? "global" : "springboard").\(cleaned): \(action)")
             } else {
                 lines.append("CUSTOM \(globalDomain ? "global" : "springboard").\(cleaned): FAIL — \(mdc_last_error())")
-            }
-            if ok && respring {
-                mdc_respring()
-                lines.append("Respring requested.")
             }
             return lines
         }
@@ -1008,7 +1197,7 @@ final class PlugModel: ObservableObject {
             return
         }
         let keyPath = raw.hasPrefix("CacheExtra.") ? raw : "CacheExtra.\(raw)"
-        runWork("Writing custom MobileGestalt key…") { [weak self] in
+        runWork("Writing custom MobileGestalt key…", respring: respring) { [weak self] in
             guard let self else { return [] }
             var lines: [String] = []
             let directRoute = self.ensureMobileGestaltAccess()
@@ -1030,10 +1219,6 @@ final class PlugModel: ObservableObject {
                 let err = directRoute != nil ? self.mgLastError : mdc_last_error()
                 lines.append("GESTALT CUSTOM \(keyPath): FAIL — \(err)")
             }
-            if ok && respring {
-                mdc_respring()
-                lines.append("Respring requested.")
-            }
             return lines
         }
     }
@@ -1043,7 +1228,7 @@ final class PlugModel: ObservableObject {
     func applyHomeTweaks(springboard: [SpringboardTweak: Bool],
                          prefs: [SpringboardPref: Bool],
                          respring: Bool) {
-        runWork("Applying Home tweaks…") { [weak self] in
+        runWork("Applying Home tweaks…", respring: respring) { [weak self] in
             guard let self else { return [] }
             var lines: [String] = []
             if !springboard.isEmpty {
@@ -1052,10 +1237,6 @@ final class PlugModel: ObservableObject {
             if !prefs.isEmpty {
                 lines += self.springboardPrefsSync(prefs)
             }
-            if respring {
-                mdc_respring()
-                lines.append("Respring requested.")
-            }
             return lines
         }
     }
@@ -1063,7 +1244,7 @@ final class PlugModel: ObservableObject {
     // MARK: Explore presets
 
     func applyPreset(_ preset: PlugPreset) {
-        runWork("Applying preset: \(preset.title)…") { [weak self] in
+        runWork("Applying preset: \(preset.title)…", respring: preset.respring) { [weak self] in
             guard let self else { return [] }
             var lines: [String] = []
             if !preset.springboard.isEmpty {
@@ -1084,13 +1265,39 @@ final class PlugModel: ObservableObject {
                     lines.append("BLACKLIST \(name): \(ok ? "ok" : "FAIL") — \(status)")
                 }
             }
-            if preset.respring {
-                mdc_respring()
-                lines.append("Respring requested.")
-            }
             return lines
         } after: { [weak self] in
             self?.refreshBlacklistStatus()
+        }
+    }
+
+    // MARK: Status Bar tweaks
+
+    func applyStatusBarTweaks(_ selections: [StatusBarTweak: Bool], respring: Bool) {
+        guard !selections.isEmpty else {
+            lastMessage = "No status bar tweaks selected."
+            return
+        }
+        runWork("Writing status bar preferences…", respring: respring) { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            let globalPath = "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
+            for tweak in StatusBarTweak.allCases where selections[tweak] != nil {
+                let enabled = selections[tweak] ?? false
+                let path = tweak.usesGlobalPreferences ? globalPath : self.springboardPrefsPath
+                let value: Any?
+                if tweak == .showClockSeconds {
+                    value = enabled ? ["1": "HH:mm:ss", "2": "HH:mm:ss"] : nil
+                } else {
+                    value = enabled
+                }
+                let ok = mdc_set_plist_key(path, tweak.rawValue, value, true)
+                lines.append("STATUS \(tweak.title): \(ok ? (enabled ? "on" : "off") : "FAIL — " + mdc_last_error())")
+                if tweak == .showRSSI {
+                    _ = mdc_set_plist_key(self.springboardPrefsPath, tweak.rawValue, enabled, true)
+                }
+            }
+            return lines
         }
     }
 

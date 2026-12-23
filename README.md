@@ -14,6 +14,11 @@ Plug is an iOS 27 tweak suite that brings together every on-device tweak path in
 - **SpringBoard** — legacy material recipe controls, SpringBoard preferences (low-power alerts, no lock after respring, numeric Wi-Fi/cellular signal) and **Custom Keys** for any key in `com.apple.springboard` or `.GlobalPreferences`.
 - **Presets** — one-tap combos across SpringBoard, Gestalt, preferences and certificate lists (Minimal Home, Dynamic Island+, Always On, Quiet Phone, Full Unlock, Uncaged, Power User, Chime & Charge).
 - **Certificate blacklists** — MobileIdentityData rejections/upps/cdhash plists with backup and AirLift/hotd0g/escape fallbacks.
+- **Panic Restore** — one-tap emergency reset that restores system backups, original icon layout, passcode artwork and removes installed wallpapers, then resprings.
+- **Backup & Restore Center** — profile export/import, local snapshots and individual restore actions.
+- **Status Bar** — single-tap Control Center, numeric RSSI, battery percentage, build number, frozen Clock second hand and seconds in clock.
+- **Quality of life** — global search, pinned tools, respring prompt settings, language selection and share-sheet open-in for .aicon/.passthm/.tendies.
+- **Community Passcode & Wallpapers** — live catalogues from cowabun.ga / Cowabunga Explore and Nugget-Wallpapers.
 - **Passcode Theme** — import `.passthm` / ZIP archives with ten key images (0–9), preview them, apply to the TelephonyUI keypad caches with backup + verification, and restore originals.
 - **Live Wallpapers** — import PosterBoard `.tendies` packs, apply them to the installed PosterBoard container, and remove individual or all installed wallpapers.
 - **Community icons** — **Icon Themer → Import .aicon / icon theme** has **Imported** and **Community** tabs. Community fetches `https://jaycetheog081-ux.github.io/iconlibrary/themes.json` live; download any `.aicon` with **Get** into the Imported review list, then Apply. New themes uploaded to the iconlibrary repo appear in the Community tab without an app update. (Repo: `jaycetheog081-ux/iconlibrary`.)

@@ -3,6 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var model: PlugModel
     @State private var airliftPaired = false
+    @State private var query = ""
+    @State private var confirmPanic = false
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -10,22 +12,36 @@ struct HomeView: View {
         return "\(v) (\(b))"
     }
 
-    private var totalTweaks: Int {
-        SolariumManager.toggles.count + GestaltTweak.allCases.count + SpringboardPref.allCases.count + SpringboardTweak.allCases.count
+    private var filteredTools: [PlugTool] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        return PlugTool.allCases.filter { $0.keywords.contains(q) || $0.title.lowercased().contains(q) || $0.subtitle.lowercased().contains(q) }
+    }
+
+    private var pinnedTools: [PlugTool] {
+        PlugTool.allCases.filter { model.isFavorite($0.id) }
     }
 
     var body: some View {
         NavigationStack {
             List {
-                deviceSection
-                escapeSection
-                supportSection
-                toolsSection
-                activitySection
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    deviceSection
+                    escapeSection
+                    if !pinnedTools.isEmpty { pinnedSection }
+                    supportSection
+                    appearanceSection
+                    systemSection
+                    securitySection
+                    activitySection
+                } else {
+                    searchSection
+                }
             }
             .listStyle(.insetGrouped)
             .plugScreenBackground()
             .navigationTitle("Plug")
+            .searchable(text: $query, prompt: L("Search tweaks and settings"))
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -33,21 +49,27 @@ struct HomeView: View {
                     } label: {
                         Image(systemName: "terminal")
                     }
-                    .accessibilityLabel("Log")
+                    .accessibilityLabel(L("Log"))
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        model.showEscapeSheet = true
+                    NavigationLink {
+                        PlugSettingsView()
                     } label: {
                         Image(systemName: "gearshape")
                     }
-                    .accessibilityLabel("Escape settings")
+                    .accessibilityLabel(L("Settings"))
                 }
             }
             .onAppear {
                 let path = PairingController.pairingFilePath()
                 let attrs = try? FileManager.default.attributesOfItem(atPath: path)
                 airliftPaired = ((attrs?[.size] as? NSNumber)?.intValue ?? 0) > 0
+            }
+            .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
+                Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: {
+                Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
             }
         }
     }
@@ -63,11 +85,8 @@ struct HomeView: View {
                     .frame(width: 52, height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Plug")
-                        .font(.headline)
-                    Text("Version \(version)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Plug").font(.headline)
+                    Text("Version \(version)").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -84,13 +103,11 @@ struct HomeView: View {
                 }
             }
             LabeledContent("Device", value: IOSRuntime.version.deviceModel.isEmpty ? "iPhone" : IOSRuntime.version.deviceModel)
-            LabeledContent("Tweaks", value: "\(totalTweaks)+ · \(PlugPreset.builtIn.count) presets")
             LabeledContent("AirLift") {
-                Text(airliftStatusText)
-                    .foregroundStyle(airliftStatusColor)
+                Text(airliftStatusText).foregroundStyle(airliftStatusColor)
             }
         } header: {
-            Text("Device")
+            Text(L("Device"))
         } footer: {
             Text("Runtime gating checks this iOS version and build before enabling escapes and tweaks. Patched mechanisms are skipped and blocked.")
         }
@@ -150,8 +167,15 @@ struct HomeView: View {
             } label: {
                 Label("Respring SpringBoard", systemImage: "arrow.clockwise")
             }
+
+            Button(role: .destructive) {
+                confirmPanic = true
+            } label: {
+                Label(L("Panic Restore"), systemImage: "exclamationmark.triangle.fill")
+            }
+            .disabled(model.busy || model.panicBusy)
         } header: {
-            Text("Escape")
+            Text(L("Escape"))
         }
     }
 
@@ -168,18 +192,85 @@ struct HomeView: View {
             Text(title)
             Spacer()
             if !support.isAvailable {
-                Text(support.label)
-                    .font(.caption)
-                    .foregroundStyle(Plug.red)
-            } else if on {
-                Text("Active")
-                    .font(.caption)
-                    .foregroundStyle(Plug.green)
+                Text("Patched").font(.caption).foregroundStyle(Plug.red)
             } else {
-                Text("Available")
+                Text(on ? "Active" : "Available")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(on ? Plug.green : .secondary)
             }
+        }
+    }
+
+    // MARK: - Pinned & Tools
+
+    private var pinnedSection: some View {
+        Section(L("Pinned")) {
+            ForEach(pinnedTools) { tool in
+                toolRow(tool)
+            }
+        }
+    }
+
+    private func toolRow(_ tool: PlugTool) -> some View {
+        NavigationLink {
+            tool.destination()
+        } label: {
+            LabeledIcon(icon: tool.icon, title: L(tool.title), tint: tool.tint)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                model.toggleFavorite(tool.id)
+            } label: {
+                Label(model.isFavorite(tool.id) ? "Unpin" : "Pin", systemImage: model.isFavorite(tool.id) ? "pin.slash" : "pin")
+            }
+            .tint(Plug.accent)
+        }
+        .contextMenu {
+            Button {
+                model.toggleFavorite(tool.id)
+            } label: {
+                Label(model.isFavorite(tool.id) ? "Unpin from Home" : "Pin to Home", systemImage: "pin")
+            }
+        }
+    }
+
+    private var appearanceSection: some View {
+        Section(L("Appearance")) {
+            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .statusBar]) { tool in
+                toolRow(tool)
+            }
+        }
+    }
+
+    private var systemSection: some View {
+        Section(L("System Tweaks")) {
+            ForEach([PlugTool.mobileGestalt, .springboard, .customKeys]) { tool in
+                toolRow(tool)
+            }
+        }
+    }
+
+    private var securitySection: some View {
+        Section(L("Security")) {
+            ForEach([PlugTool.certificateLists, .backupCenter, .settings]) { tool in
+                toolRow(tool)
+            }
+        }
+    }
+
+    // MARK: - Search
+
+    private var searchSection: some View {
+        Section {
+            if filteredTools.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else {
+                ForEach(filteredTools) { tool in
+                    toolRow(tool)
+                }
+            }
+        } header: {
+            Text(L("Results"))
         }
     }
 
@@ -195,11 +286,8 @@ struct HomeView: View {
                         .foregroundStyle(support.isAvailable ? Plug.accent : Plug.red)
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(mechanism.title)
-                            .font(.subheadline)
-                        Text(mechanism.detail)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        Text(mechanism.title).font(.subheadline)
+                        Text(mechanism.detail).font(.caption2).foregroundStyle(.secondary)
                         if let reason = support.reason {
                             Text(reason)
                                 .font(.caption2)
@@ -216,39 +304,6 @@ struct HomeView: View {
             Text("iOS Support")
         } footer: {
             Text("Detected \(IOSRuntime.version.displayVersionWithBuild). Live mechanisms are available; patched mechanisms are disabled on this build.")
-        }
-    }
-
-    // MARK: - Tools
-
-    private var toolsSection: some View {
-        Section {
-            NavigationLink { LiquidGlassView() } label: {
-                LabeledIcon(icon: "sparkles", title: "Liquid Glass", tint: Plug.blue)
-            }
-            NavigationLink { IconThemeTool() } label: {
-                LabeledIcon(icon: "app.badge.fill", title: "Icon Themer", tint: Plug.accent)
-            }
-            NavigationLink { PasscodeThemeView() } label: {
-                LabeledIcon(icon: "lock.rotation", title: "Passcode Theme", tint: Plug.purple)
-            }
-            NavigationLink { LiveWallpaperView() } label: {
-                LabeledIcon(icon: "photo.on.rectangle.angled", title: "Live Wallpapers", tint: Plug.orange)
-            }
-            NavigationLink { GestaltView() } label: {
-                LabeledIcon(icon: "slider.horizontal.3", title: "MobileGestalt", tint: Plug.purple)
-            }
-            NavigationLink { SpringboardToolsView() } label: {
-                LabeledIcon(icon: "square.grid.2x2.fill", title: "SpringBoard", tint: Plug.accent)
-            }
-            NavigationLink { CustomKeysView() } label: {
-                LabeledIcon(icon: "keyboard", title: "Custom Keys", tint: Plug.cyan)
-            }
-            NavigationLink { BlacklistView() } label: {
-                LabeledIcon(icon: "checkmark.seal.fill", title: "Certificate Blacklists", tint: Plug.orange)
-            }
-        } header: {
-            Text("Tools")
         }
     }
 
@@ -276,9 +331,9 @@ struct HomeView: View {
             }
         } header: {
             HStack {
-                Text("Activity")
+                Text(L("Activity"))
                 Spacer()
-                Button("View Log") { model.showLog = true }
+                Button(L("View Log")) { model.showLog = true }
                     .font(.caption)
                     .textCase(nil)
             }

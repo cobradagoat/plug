@@ -1,0 +1,425 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct PlugProfileFile: Identifiable {
+    let id = UUID()
+    let url: URL
+    let date: Date
+    let size: Int
+
+    var name: String { url.deletingPathExtension().lastPathComponent }
+}
+
+final class BackupCenterModel: ObservableObject {
+    @Published var backups: [PlugProfileFile] = []
+    @Published var message = ""
+    @Published var working = false
+
+    private let fm = FileManager.default
+    private let keys: [String] = ["plug.", "gestalt_", "sb_", "pref_", "autoRespring", "promptBeforeRespring"]
+
+    var directory: URL {
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Plug/Backups", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    init() { reload() }
+
+    func reload() {
+        let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles])) ?? []
+        backups = files
+            .filter { $0.pathExtension.lowercased() == "plugprofile" }
+            .compactMap { url in
+                let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                return PlugProfileFile(url: url,
+                                       date: values?.contentModificationDate ?? Date(),
+                                       size: values?.fileSize ?? 0)
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    private func collectValues() -> [String: Any] {
+        var out: [String: Any] = [:]
+        let defaults = UserDefaults.standard
+        for (key, value) in defaults.dictionaryRepresentation() {
+            guard keys.contains(where: { key.hasPrefix($0) }) else { continue }
+            if key == "Plug.sandboxTokens.v1" || key == "Plug.helperToken.v1" { continue }
+            if JSONSerialization.isValidJSONObject([key: value]) { out[key] = value }
+        }
+        return out
+    }
+
+    private func snapshotData() -> Data? {
+        let payload: [String: Any] = [
+            "format": "plugprofile",
+            "version": 1,
+            "createdAt": ISO8601DateFormatter().string(from: Date()),
+            "ios": IOSRuntime.version.displayVersionWithBuild,
+            "values": collectValues()
+        ]
+        guard JSONSerialization.isValidJSONObject(payload) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    @discardableResult
+    func createBackup() -> URL? {
+        guard let data = snapshotData() else {
+            message = "Could not serialize the current settings."
+            return nil
+        }
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let url = directory.appendingPathComponent("Plug-Profile-\(f.string(from: Date())).plugprofile")
+        do {
+            try data.write(to: url, options: .atomic)
+            reload()
+            message = "Saved profile \(url.lastPathComponent)."
+            return url
+        } catch {
+            message = "Backup failed: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    func exportProfile() {
+        guard let data = snapshotData() else {
+            message = "Could not serialize the current settings."
+            return
+        }
+        let url = fm.temporaryDirectory.appendingPathComponent("Plug-Profile.plugprofile")
+        do {
+            try data.write(to: url, options: .atomic)
+            if !PlugSharePresenter.shared.present(fileURL: url) {
+                message = "Could not open the share sheet."
+            } else {
+                message = "Profile ready to share."
+            }
+        } catch {
+            message = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    func importProfile(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let values = obj["values"] as? [String: Any] else {
+                message = "That file is not a valid Plug profile."
+                return
+            }
+            var count = 0
+            for (key, value) in values where keys.contains(where: { key.hasPrefix($0) }) {
+                UserDefaults.standard.set(value, forKey: key)
+                count += 1
+            }
+            message = "Imported \(count) settings. Reopen screens to see saved toggles."
+        } catch {
+            message = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    func apply(_ file: PlugProfileFile) {
+        importProfile(from: file.url)
+    }
+
+    func delete(_ file: PlugProfileFile) {
+        try? fm.removeItem(at: file.url)
+        reload()
+    }
+
+    func iconSummary() -> String {
+        let store = IconThemeStore.shared
+        let records = (try? store.readRecords().count) ?? 0
+        let layout = store.hasLayoutBackup ? "layout backed up" : "no layout backup"
+        return "\(records) custom icon(s) · \(layout)"
+    }
+
+    func passcodeSummary() -> String {
+        KeypadThemeStore.shared.hasBackup ? "Original keypad artwork saved" : "No keypad backup yet"
+    }
+
+    func wallpaperSummary() -> String {
+        "\(PosterStore.installedWallpapers().count) installed wallpaper(s)"
+    }
+}
+
+struct BackupCenterView: View {
+    @EnvironmentObject private var model: PlugModel
+    @StateObject private var center = BackupCenterModel()
+    @State private var confirmPanic = false
+    @State private var confirmRestoreIcons = false
+    @State private var confirmRestorePasscode = false
+    @State private var confirmRemoveWallpapers = false
+    @State private var profileToApply: PlugProfileFile?
+    @State private var localMessage = ""
+    @State private var busyLocal = false
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Escape") {
+                    Text(model.escapeActive ? "Active · \(model.escapeProvider)" : "Offline")
+                        .foregroundStyle(model.escapeActive ? Plug.green : Plug.orange)
+                }
+                LabeledContent("Icons", value: center.iconSummary())
+                LabeledContent("Passcode", value: center.passcodeSummary())
+                LabeledContent("Wallpapers", value: center.wallpaperSummary())
+            } header: {
+                Text("Current State")
+            }
+
+            Section {
+                Button {
+                    if let url = center.createBackup() {
+                        localMessage = "Saved \(url.lastPathComponent)"
+                    } else {
+                        localMessage = center.message
+                    }
+                } label: {
+                    Label("Create Backup", systemImage: "externaldrive.fill.badge.plus")
+                }
+                .disabled(center.working)
+
+                Button {
+                    center.exportProfile()
+                    localMessage = center.message
+                } label: {
+                    Label("Export Profile", systemImage: "square.and.arrow.up")
+                }
+
+                Button {
+                    importProfilePicker()
+                } label: {
+                    Label("Import Profile", systemImage: "square.and.arrow.down")
+                }
+            } header: {
+                Text("Profiles")
+            } footer: {
+                Text("A Plug Profile stores pinned tools, respring/language settings and saved tweak toggles. System-file backups stay separate and restorable below.")
+            }
+
+            Section {
+                Button {
+                    confirmRestoreIcons = true
+                } label: {
+                    Label("Restore Icons & Original Layout", systemImage: "app.badge.checkmark")
+                }
+                Button {
+                    confirmRestorePasscode = true
+                } label: {
+                    Label("Restore Original Passcode Keypad", systemImage: "lock.rotation")
+                }
+                Button {
+                    model.restoreBlacklists()
+                    localMessage = model.blacklistMessage
+                } label: {
+                    Label("Restore Certificate Blacklists", systemImage: "checkmark.seal")
+                }
+                .disabled(model.blacklistBusy)
+                Button(role: .destructive) {
+                    confirmRemoveWallpapers = true
+                } label: {
+                    Label("Remove Installed Wallpapers", systemImage: "photo.on.rectangle.angled")
+                }
+            } header: {
+                Text("Restore Options")
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    confirmPanic = true
+                } label: {
+                    Label("Panic Restore", systemImage: "exclamationmark.triangle.fill")
+                }
+                .disabled(model.busy || model.panicBusy)
+            } header: {
+                Text("Emergency")
+            } footer: {
+                Text("Panic Restore restores backed-up system files, original icon layout and passcode artwork, removes installed custom wallpapers, then resprings.")
+            }
+
+            if !center.backups.isEmpty {
+                Section {
+                    ForEach(center.backups) { file in
+                        Button {
+                            profileToApply = file
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(file.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Text("\(file.date.formatted(date: .abbreviated, time: .shortened)) · \(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                center.delete(file)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Saved Profiles")
+                } footer: {
+                    Text("Tap a saved profile to apply its settings.")
+                }
+            }
+
+            if !localMessage.isEmpty || !center.message.isEmpty {
+                Section("Status") {
+                    Text(localMessage.isEmpty ? center.message : localMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .plugScreenBackground()
+        .navigationTitle("Backup & Restore")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { center.reload() }
+        .confirmationDialog("Restore icons and original Home Screen layout?", isPresented: $confirmRestoreIcons, titleVisibility: .visible) {
+            Button("Restore") { restoreIcons() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes custom WebClip icons and restores the saved IconState layout. Requires the escape lease.")
+        }
+        .confirmationDialog("Restore original passcode keypad artwork?", isPresented: $confirmRestorePasscode, titleVisibility: .visible) {
+            Button("Restore", role: .destructive) { restorePasscode() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restores the keypad PNGs saved before the first passcode theme apply.")
+        }
+        .confirmationDialog("Remove installed custom wallpapers?", isPresented: $confirmRemoveWallpapers, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { removeWallpapers() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes the PosterBoard descriptors installed by Plug.")
+        }
+        .confirmationDialog("Apply this saved profile?", isPresented: Binding(
+            get: { profileToApply != nil },
+            set: { if !$0 { profileToApply = nil } }
+        ), titleVisibility: .visible) {
+            Button("Apply Profile") {
+                if let file = profileToApply {
+                    center.apply(file)
+                    localMessage = center.message
+                }
+                profileToApply = nil
+            }
+            Button("Cancel", role: .cancel) { profileToApply = nil }
+        } message: {
+            Text("Saved toggles and pinned tools will be restored. System modifications are not changed.")
+        }
+        .confirmationDialog("Are you sure you want to run Panic Restore?", isPresented: $confirmPanic, titleVisibility: .visible) {
+            Button("Panic Restore", role: .destructive) { model.performPanicRestore() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This restores backups and resprings SpringBoard. Unsaved Home Screen layout changes may be lost if a layout backup exists.")
+        }
+        .overlay {
+            if busyLocal {
+                ProgressView().padding(18).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+    }
+
+    private func importProfilePicker() {
+        var types: [UTType] = []
+        if let t = UTType(filenameExtension: "plugprofile") { types.append(t) }
+        types.append(.data)
+        let ok = PlugDocumentPicker.shared.present(contentTypes: types, allowsMultiple: false) { urls in
+            guard let url = urls.first else { return }
+            DispatchQueue.main.async {
+                center.importProfile(from: url)
+                localMessage = center.message
+            }
+        }
+        if !ok { localMessage = "Could not open the file picker." }
+    }
+
+    private func restoreIcons() {
+        guard !busyLocal else { return }
+        busyLocal = true
+        localMessage = "Restoring icons and layout…"
+        Task.detached(priority: .userInitiated) {
+            let linesCollector = LineCollector(tag: "icons")
+            if !mdc_status().active { _ = mdc_open(.auto) }
+            do {
+                if IconThemeStore.shared.hasLayoutBackup {
+                    try IconThemeStore.shared.restoreAll { linesCollector.add($0) }
+                } else {
+                    for record in try IconThemeStore.shared.readRecords() {
+                        try IconThemeStore.shared.restore(record) { linesCollector.add($0) }
+                    }
+                }
+                let lines = linesCollector.snapshot
+                mdc_respring()
+                await MainActor.run {
+                    busyLocal = false
+                    localMessage = lines.last ?? "Icons restored."
+                    center.reload()
+                }
+            } catch {
+                await MainActor.run {
+                    busyLocal = false
+                    localMessage = "Restore failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func restorePasscode() {
+        guard !busyLocal else { return }
+        busyLocal = true
+        localMessage = "Restoring passcode keypad…"
+        Task.detached(priority: .userInitiated) {
+            let result: Result<KeypadThemeStore.Report, Error> = {
+                do { return .success(try KeypadThemeStore.shared.restore { _ in }) }
+                catch { return .failure(error) }
+            }()
+            await MainActor.run {
+                busyLocal = false
+                switch result {
+                case .success(let report):
+                    localMessage = "Restored \(report.fileCount) keypad image(s). Respring to see it."
+                case .failure(let error):
+                    localMessage = "Restore failed: \(PasscodeThemeErrorText.message(error))"
+                }
+            }
+        }
+    }
+
+    private func removeWallpapers() {
+        guard !busyLocal else { return }
+        busyLocal = true
+        localMessage = "Removing wallpapers…"
+        Task.detached(priority: .userInitiated) {
+            let result: Result<Void, Error> = {
+                do { try PosterStore.reset { _ in }; return .success(()) }
+                catch { return .failure(error) }
+            }()
+            await MainActor.run {
+                busyLocal = false
+                switch result {
+                case .success: localMessage = "Installed wallpapers removed."
+                case .failure(let error): localMessage = "Remove failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+}
