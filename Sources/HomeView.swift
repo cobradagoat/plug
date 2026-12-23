@@ -236,7 +236,7 @@ struct HomeView: View {
 
     private var appearanceSection: some View {
         Section(L("Appearance")) {
-            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .statusBar]) { tool in
+            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar]) { tool in
                 toolRow(tool)
             }
         }

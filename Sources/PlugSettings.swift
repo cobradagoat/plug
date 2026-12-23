@@ -88,7 +88,7 @@ enum PlugLocalization {
 // MARK: - Tool registry (search + favourites)
 
 enum PlugTool: String, CaseIterable, Identifiable {
-    case liquidGlass, iconThemer, passcodeTheme, liveWallpapers, statusBar
+    case liquidGlass, iconThemer, passcodeTheme, liveWallpapers, welcomeWidget, statusBar
     case mobileGestalt, springboard, customKeys, certificateLists
     case backupCenter, settings
 
@@ -100,6 +100,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .iconThemer: return "Icon Themer"
         case .passcodeTheme: return "Passcode Theme"
         case .liveWallpapers: return "Live Wallpapers"
+        case .welcomeWidget: return "Welcome Widget"
         case .statusBar: return "Status Bar"
         case .mobileGestalt: return "MobileGestalt"
         case .springboard: return "SpringBoard"
@@ -116,6 +117,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .iconThemer: return "WebClips · .aicon · crop"
         case .passcodeTheme: return ".passthm keypad themes"
         case .liveWallpapers: return "PosterBoard · .tendies"
+        case .welcomeWidget: return "Wallpaper photo + welcome text widget"
         case .statusBar: return "Clock, battery, RSSI, Control Center"
         case .mobileGestalt: return "CacheExtra presets"
         case .springboard: return "Recipes & preferences"
@@ -132,6 +134,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .iconThemer: return "app.badge.fill"
         case .passcodeTheme: return "lock.rotation"
         case .liveWallpapers: return "photo.on.rectangle.angled"
+        case .welcomeWidget: return "rectangle.3.group.fill"
         case .statusBar: return "battery.75percent"
         case .mobileGestalt: return "slider.horizontal.3"
         case .springboard: return "square.grid.2x2.fill"
@@ -148,6 +151,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .iconThemer: return Plug.accent
         case .passcodeTheme: return Plug.purple
         case .liveWallpapers: return Plug.orange
+        case .welcomeWidget: return Plug.green
         case .statusBar: return Plug.cyan
         case .mobileGestalt: return Plug.purple
         case .springboard: return Plug.accent
@@ -169,6 +173,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .iconThemer: IconThemeTool()
         case .passcodeTheme: PasscodeThemeView()
         case .liveWallpapers: LiveWallpaperView()
+        case .welcomeWidget: WelcomeWidgetView()
         case .statusBar: StatusBarView()
         case .mobileGestalt: GestaltView()
         case .springboard: SpringboardToolsView()
