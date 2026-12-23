@@ -16,7 +16,19 @@ enum WelcomeWidgetStore {
     static let appGroup = "group.com.c0br4.plug"
     static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
+    static func profiles() -> [WelcomeProfile] {
+        guard let data = defaults?.data(forKey: "welcomeWidgetProfiles"),
+              let list = try? JSONDecoder().decode([WelcomeProfile].self, from: data) else { return [] }
+        return list
+    }
+
     static func load() -> WelcomeWidgetConfig {
+        let list = profiles()
+        if let active = defaults?.string(forKey: "welcomeWidgetActiveProfile"),
+           let p = list.first(where: { $0.id == active }) ?? list.first {
+            return WelcomeWidgetConfig(names: p.names, showWelcome: p.showWelcome, style: p.style,
+                                       scale: max(1, p.scale), offsetX: p.offsetX, offsetY: p.offsetY)
+        }
         let d = defaults
         let raw = d?.string(forKey: "welcomeWidgetNames") ?? d?.string(forKey: "welcomeWidgetName") ?? ""
         let names = raw.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -33,8 +45,29 @@ enum WelcomeWidgetStore {
     static func save(_ config: WelcomeWidgetConfig) {
         guard let d = defaults else { return }
         let names = config.names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        d.set(names.first ?? "Friend", forKey: "welcomeWidgetName")
-        d.set(names.joined(separator: "\n"), forKey: "welcomeWidgetNames")
+        let cleanNames = names.isEmpty ? ["Friend"] : names
+        var list = profiles()
+        let active = d.string(forKey: "welcomeWidgetActiveProfile")
+        if let idx = list.firstIndex(where: { $0.id == active }) {
+            list[idx].names = cleanNames
+            list[idx].showWelcome = config.showWelcome
+            list[idx].style = config.style
+            list[idx].scale = config.scale
+            list[idx].offsetX = config.offsetX
+            list[idx].offsetY = config.offsetY
+        } else {
+            let id = UUID().uuidString
+            list.append(WelcomeProfile(id: id, name: "Imported", names: cleanNames,
+                                       showWelcome: config.showWelcome, style: config.style,
+                                       scale: config.scale, offsetX: config.offsetX, offsetY: config.offsetY,
+                                       imageFile: "\(id).jpg"))
+            d.set(id, forKey: "welcomeWidgetActiveProfile")
+        }
+        if let data = try? JSONEncoder().encode(list) {
+            d.set(data, forKey: "welcomeWidgetProfiles")
+        }
+        d.set(cleanNames.first ?? "Friend", forKey: "welcomeWidgetName")
+        d.set(cleanNames.joined(separator: "\n"), forKey: "welcomeWidgetNames")
         d.set(config.showWelcome, forKey: "welcomeWidgetShowWelcome")
         d.set(config.style, forKey: "welcomeWidgetStyle")
         d.set(max(1, config.scale), forKey: "welcomeWidgetScale")

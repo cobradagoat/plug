@@ -1,74 +1,150 @@
 import WidgetKit
 import SwiftUI
 import UIKit
+import AppIntents
 
 private let appGroupID = "group.com.c0br4.plug"
-private let wallpaperRelativePath = "Library/Caches/WelcomeWidget/wallpaper.jpg"
+private let wallpaperDir = "Library/Caches/WelcomeWidget"
 
-private enum WelcomeStyle: String {
-    case glass, minimal, neon
+struct WelcomeProfile: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var names: [String]
+    var showWelcome: Bool
+    var style: String
+    var scale: Double
+    var offsetX: Double
+    var offsetY: Double
+    var imageFile: String
 }
+
+private func loadProfiles() -> [WelcomeProfile] {
+    guard let data = UserDefaults(suiteName: appGroupID)?.data(forKey: "welcomeWidgetProfiles"),
+          let list = try? JSONDecoder().decode([WelcomeProfile].self, from: data) else { return [] }
+    return list
+}
+
+private func activeProfileID() -> String? {
+    UserDefaults(suiteName: appGroupID)?.string(forKey: "welcomeWidgetActiveProfile")
+}
+
+private func profileImage(_ file: String) -> UIImage? {
+    guard !file.isEmpty,
+          let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else { return nil }
+    return UIImage(contentsOfFile: container.appendingPathComponent(wallpaperDir).appendingPathComponent(file).path)
+}
+
+// MARK: - Welcome configuration entity
+
+struct WelcomeProfileEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Welcome Profile"
+    static var defaultQuery = WelcomeProfileQuery()
+
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct WelcomeProfileQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [WelcomeProfileEntity] {
+        let profiles = loadProfiles()
+        return identifiers.compactMap { id in
+            guard let p = profiles.first(where: { $0.id == id }) else { return nil }
+            return WelcomeProfileEntity(id: p.id, name: p.name)
+        }
+    }
+
+    func suggestedEntities() async throws -> [WelcomeProfileEntity] {
+        loadProfiles().map { WelcomeProfileEntity(id: $0.id, name: $0.name) }
+    }
+
+    func defaultResult() async -> WelcomeProfileEntity? {
+        let profiles = loadProfiles()
+        let active = activeProfileID()
+        if let p = profiles.first(where: { $0.id == active }) ?? profiles.first {
+            return WelcomeProfileEntity(id: p.id, name: p.name)
+        }
+        return nil
+    }
+}
+
+struct WelcomeWidgetIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Welcome Widget"
+    static var description = IntentDescription("Choose which Welcome profile this widget shows.")
+
+    @Parameter(title: "Profile")
+    var profile: WelcomeProfileEntity?
+}
+
+// MARK: - Welcome timeline
 
 private struct WelcomeEntry: TimelineEntry {
     let date: Date
     let name: String
     let showWelcome: Bool
-    let style: WelcomeStyle
+    let style: String
     let image: UIImage?
     let scale: CGFloat
     let offsetX: CGFloat
     let offsetY: CGFloat
 }
 
-private struct WelcomeProvider: TimelineProvider {
-    private func base() -> (names: [String], show: Bool, style: WelcomeStyle, image: UIImage?, scale: CGFloat, ox: CGFloat, oy: CGFloat) {
-        let defaults = UserDefaults(suiteName: appGroupID)
-        let rawNames = defaults?.string(forKey: "welcomeWidgetNames") ?? defaults?.string(forKey: "welcomeWidgetName") ?? ""
-        let names = rawNames.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let show = defaults?.object(forKey: "welcomeWidgetShowWelcome") as? Bool ?? true
-        let style = WelcomeStyle(rawValue: defaults?.string(forKey: "welcomeWidgetStyle") ?? "glass") ?? .glass
-        let scale = CGFloat(defaults?.double(forKey: "welcomeWidgetScale") ?? 1.0)
-        let ox = CGFloat(defaults?.double(forKey: "welcomeWidgetOffsetX") ?? 0.0)
-        let oy = CGFloat(defaults?.double(forKey: "welcomeWidgetOffsetY") ?? 0.0)
-        var image: UIImage?
-        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
-            let url = container.appendingPathComponent(wallpaperRelativePath)
-            image = UIImage(contentsOfFile: url.path)
+private struct WelcomeProvider: AppIntentTimelineProvider {
+    private func chosenProfile(_ configuration: WelcomeWidgetIntent) -> WelcomeProfile? {
+        let profiles = loadProfiles()
+        if let id = configuration.profile?.id, let p = profiles.first(where: { $0.id == id }) {
+            return p
         }
-        return (names, show, style, image, max(1, scale), ox, oy)
+        if let active = activeProfileID(), let p = profiles.first(where: { $0.id == active }) {
+            return p
+        }
+        return profiles.first
     }
 
-    private func entry(date: Date = Date(), name: String? = nil) -> WelcomeEntry {
-        let b = base()
-        let chosen = name ?? b.names.first ?? "Friend"
-        return WelcomeEntry(date: date, name: chosen, showWelcome: b.show, style: b.style,
-                            image: b.image, scale: b.scale, offsetX: b.ox, offsetY: b.oy)
+    private func legacyEntry() -> WelcomeEntry {
+        let d = UserDefaults(suiteName: appGroupID)
+        let names = (d?.string(forKey: "welcomeWidgetNames") ?? d?.string(forKey: "welcomeWidgetName") ?? "")
+            .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var image: UIImage?
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
+            image = UIImage(contentsOfFile: container.appendingPathComponent(wallpaperDir).appendingPathComponent("wallpaper.jpg").path)
+        }
+        return WelcomeEntry(date: Date(), name: names.first ?? "Friend",
+                            showWelcome: d?.object(forKey: "welcomeWidgetShowWelcome") as? Bool ?? true,
+                            style: d?.string(forKey: "welcomeWidgetStyle") ?? "glass",
+                            image: image, scale: 1, offsetX: 0, offsetY: 0)
     }
 
     func placeholder(in context: Context) -> WelcomeEntry {
-        WelcomeEntry(date: Date(), name: "Alex", showWelcome: true, style: .glass,
+        WelcomeEntry(date: Date(), name: "Alex", showWelcome: true, style: "glass",
                      image: nil, scale: 1, offsetX: 0, offsetY: 0)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (WelcomeEntry) -> Void) {
-        completion(entry())
+    func snapshot(for configuration: WelcomeWidgetIntent, in context: Context) async -> WelcomeEntry {
+        entry(for: configuration, date: Date(), nameIndex: 0)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<WelcomeEntry>) -> Void) {
-        let b = base()
-        let names = b.names.isEmpty ? ["Friend"] : b.names
+    func timeline(for configuration: WelcomeWidgetIntent, in context: Context) async -> Timeline<WelcomeEntry> {
+        let p = chosenProfile(configuration)
+        let names = (p?.names.isEmpty == false ? p!.names : ["Friend"])
         let now = Date()
         if names.count == 1 {
-            completion(Timeline(entries: [entry(date: now, name: names[0])], policy: .never))
-            return
+            return Timeline(entries: [entry(for: configuration, date: now, nameIndex: 0)], policy: .never)
         }
         let step: TimeInterval = 1800
-        let entries = names.enumerated().map { idx, name in
-            entry(date: now.addingTimeInterval(Double(idx) * step), name: name)
+        let entries = names.enumerated().map { idx, _ in
+            entry(for: configuration, date: now.addingTimeInterval(Double(idx) * step), nameIndex: idx)
         }
-        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(Double(names.count) * step))))
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Double(names.count) * step)))
+    }
+
+    private func entry(for configuration: WelcomeWidgetIntent, date: Date, nameIndex: Int) -> WelcomeEntry {
+        guard let p = chosenProfile(configuration) else { return legacyEntry() }
+        let names = p.names.isEmpty ? ["Friend"] : p.names
+        let name = names[nameIndex % names.count]
+        return WelcomeEntry(date: date, name: name, showWelcome: p.showWelcome, style: p.style,
+                            image: profileImage(p.imageFile), scale: max(1, CGFloat(p.scale)),
+                            offsetX: CGFloat(p.offsetX), offsetY: CGFloat(p.offsetY))
     }
 }
 
@@ -78,100 +154,92 @@ private struct WelcomeWidgetView: View {
 
     private var isLarge: Bool { family == .systemLarge }
     private var isMedium: Bool { family == .systemMedium }
+    private var isAccessory: Bool {
+        family == .accessoryRectangular || family == .accessoryInline || family == .accessoryCircular
+    }
 
     private var nameSize: CGFloat {
+        if isAccessory { return 16 }
         if isLarge { return 46 }
         if isMedium { return 32 }
         return 24
     }
 
     private var welcomeSize: CGFloat {
+        if isAccessory { return 11 }
         if isLarge { return 20 }
         if isMedium { return 16 }
         return 13
     }
 
     private var pad: CGFloat {
+        if isAccessory { return 8 }
         if isLarge { return 22 }
         if isMedium { return 18 }
         return 14
     }
 
     var body: some View {
-        ZStack(alignment: alignment) {
-            if let image = entry.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .scaleEffect(entry.scale)
-                    .offset(x: entry.offsetX, y: entry.offsetY)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+        Group {
+            if family == .accessoryInline {
+                Text("\(entry.showWelcome ? "Welcome back, " : "")\(entry.name)")
+                    .lineLimit(1)
             } else {
-                LinearGradient(colors: [Color(hex: 0x0A84FF), Color(hex: 0x5E5CE6), Color(hex: 0x0B1220)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
+                ZStack(alignment: .leading) {
+                    if !isAccessory, let image = entry.image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .scaleEffect(entry.scale)
+                            .offset(x: entry.offsetX, y: entry.offsetY)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                    } else {
+                        LinearGradient(colors: [Color(hex: 0x0A84FF), Color(hex: 0x5E5CE6), Color(hex: 0x0B1220)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
 
-            switch entry.style {
-            case .glass:
-                LinearGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.05), Color.black.opacity(0.45)],
-                               startPoint: .top, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 2) {
-                    if entry.showWelcome {
-                        Text("Welcome back,")
-                            .font(.system(size: welcomeSize, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.88))
+                    switch entry.style {
+                    case "minimal":
+                        LinearGradient(colors: [Color.clear, Color.black.opacity(isAccessory ? 0.2 : 0.65)], startPoint: .center, endPoint: .bottom)
+                    case "neon":
+                        LinearGradient(colors: [Color.black.opacity(0.68), Color(hex: 0x12052A).opacity(0.45)],
+                                       startPoint: .top, endPoint: .bottom)
+                    default:
+                        LinearGradient(colors: [Color.black.opacity(isAccessory ? 0.1 : 0.55), Color.black.opacity(0.05), Color.black.opacity(isAccessory ? 0.2 : 0.45)],
+                                       startPoint: .top, endPoint: .bottom)
                     }
-                    Text(entry.name)
-                        .font(.system(size: nameSize, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(3)
-                }
-                .padding(pad)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            case .minimal:
-                LinearGradient(colors: [Color.clear, Color.black.opacity(0.65)], startPoint: .center, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 1) {
-                    if entry.showWelcome {
-                        Text("Welcome back,")
-                            .font(.system(size: welcomeSize - 1, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.85))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        if entry.showWelcome {
+                            Text("Welcome back,")
+                                .font(.system(size: welcomeSize, weight: entry.style == "neon" ? .heavy : .semibold,
+                                              design: entry.style == "neon" ? .monospaced : .rounded))
+                                .foregroundStyle(entry.style == "neon" ? Color(hex: 0x4DE3FF) : Color.white.opacity(0.88))
+                                .lineLimit(1)
+                        }
+                        Text(entry.name)
+                            .font(.system(size: nameSize, weight: entry.style == "minimal" ? .semibold : .bold,
+                                          design: entry.style == "neon" ? .monospaced : .rounded))
+                            .foregroundStyle(entry.style == "neon"
+                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x4DE3FF), Color(hex: 0xFF5EDB)], startPoint: .leading, endPoint: .trailing))
+                                : AnyShapeStyle(Color.white))
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(isAccessory ? 2 : 3)
                     }
-                    Text(entry.name)
-                        .font(.system(size: nameSize - 1, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(3)
+                    .padding(pad)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: entry.style == "minimal" ? .bottomLeading : .leading)
                 }
-                .padding(pad)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            case .neon:
-                LinearGradient(colors: [Color.black.opacity(0.68), Color(hex: 0x12052A).opacity(0.45)],
-                               startPoint: .top, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 2) {
-                    if entry.showWelcome {
-                        Text("Welcome back,")
-                            .font(.system(size: welcomeSize, weight: .heavy, design: .monospaced))
-                            .foregroundStyle(Color(hex: 0x4DE3FF))
-                    }
-                    Text(entry.name)
-                        .font(.system(size: nameSize, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(
-                            LinearGradient(colors: [Color(hex: 0x4DE3FF), Color(hex: 0xFF5EDB)],
-                                           startPoint: .leading, endPoint: .trailing)
-                        )
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(3)
-                }
-                .padding(pad)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
-        .containerBackground(for: .widget) { Color.black }
+        .containerBackground(for: .widget) {
+            if family == .accessoryInline || family == .accessoryCircular {
+                Color.clear
+            } else {
+                Color.black
+            }
+        }
     }
-
-    private var alignment: Alignment { .leading }
 }
 
 // MARK: - Quote widget
@@ -203,11 +271,7 @@ private struct QuoteProvider: TimelineProvider {
     func placeholder(in context: Context) -> QuoteEntry {
         QuoteEntry(date: Date(), quote: "Stay hungry. Stay foolish.", author: "Steve Jobs")
     }
-
-    func getSnapshot(in context: Context, completion: @escaping (QuoteEntry) -> Void) {
-        completion(entry(at: Date()))
-    }
-
+    func getSnapshot(in context: Context, completion: @escaping (QuoteEntry) -> Void) { completion(entry(at: Date())) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuoteEntry>) -> Void) {
         let now = Date()
         let next = now.addingTimeInterval(1800)
@@ -216,28 +280,36 @@ private struct QuoteProvider: TimelineProvider {
 }
 
 private struct QuoteWidgetView: View {
+    @Environment(\.widgetFamily) private var family
     let entry: QuoteEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "quote.opening")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color(hex: 0x4DE3FF))
-            Text(entry.quote)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
-                .lineLimit(5)
-            Spacer(minLength: 0)
-            Text("— \(entry.author)")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.65))
-                .lineLimit(1)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color(hex: 0x0B1220), Color(hex: 0x1A1040)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        if family == .accessoryInline {
+            Text("\(entry.quote) — \(entry.author)").lineLimit(1)
+        } else if family == .accessoryRectangular {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.quote).font(.system(size: 12, weight: .semibold)).lineLimit(3)
+                Text("— \(entry.author)").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Color(hex: 0x4DE3FF))
+                Text(entry.quote)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(5)
+                Spacer(minLength: 0)
+                Text("— \(entry.author)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
     }
 }
@@ -246,19 +318,22 @@ private struct QuoteWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "PlugQuoteWidget", provider: QuoteProvider()) { entry in
             QuoteWidgetView(entry: entry)
+                .containerBackground(for: .widget) {
+                    if familyIsAccessory { Color.clear } else {
+                        LinearGradient(colors: [Color(hex: 0x0B1220), Color(hex: 0x1A1040)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
         }
         .configurationDisplayName("Daily Quote")
         .description("A rotating quote that changes every 30 minutes.")
-        .supportedFamilies([.systemSmall, .systemMedium])
-        .contentMarginsDisabled()
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
+    private var familyIsAccessory: Bool { false }
 }
 
 // MARK: - Clock widget
 
-private struct ClockEntry: TimelineEntry {
-    let date: Date
-}
+private struct ClockEntry: TimelineEntry { let date: Date }
 
 private struct ClockProvider: TimelineProvider {
     func placeholder(in context: Context) -> ClockEntry { ClockEntry(date: Date()) }
@@ -275,21 +350,33 @@ private struct ClockWidgetView: View {
     let entry: ClockEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        if family == .accessoryInline {
             Text(entry.date, style: .time)
-                .font(.system(size: family == .systemSmall ? 34 : 48, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-            Text(entry.date, style: .date)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
-                .lineLimit(1)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color(hex: 0x0A84FF), Color(hex: 0x5E5CE6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        } else if family == .accessoryCircular {
+            VStack(spacing: 0) {
+                Text(entry.date, style: .time)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(entry.date, style: .date)
+                    .font(.system(size: 8))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.date, style: .time)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                Text(entry.date, style: .date)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
     }
 }
@@ -298,11 +385,13 @@ private struct ClockWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "PlugClockWidget", provider: ClockProvider()) { entry in
             ClockWidgetView(entry: entry)
+                .containerBackground(for: .widget) {
+                    LinearGradient(colors: [Color(hex: 0x0A84FF), Color(hex: 0x5E5CE6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
         }
         .configurationDisplayName("Plug Clock")
         .description("A clean digital clock and date widget.")
-        .supportedFamilies([.systemSmall, .systemMedium])
-        .contentMarginsDisabled()
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryInline])
     }
 }
 
@@ -317,13 +406,51 @@ private extension Color {
 
 struct WelcomeWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "PlugWelcomeWidget", provider: WelcomeProvider()) { entry in
+        AppIntentConfiguration(kind: "PlugWelcomeWidget", intent: WelcomeWidgetIntent.self,
+                               provider: WelcomeProvider()) { entry in
             WelcomeWidgetView(entry: entry)
         }
         .configurationDisplayName("Welcome Back")
         .description("Your wallpaper photo with a personal welcome message.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-        .contentMarginsDisabled()
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+    }
+}
+
+// MARK: - Control Center controls (iOS 18+)
+
+struct PanicControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.c0br4.plug.control.panic") {
+            ControlWidgetButton(action: OpenURLIntent(url: URL(string: "plug://panic")!)) {
+                Label("Panic Restore", systemImage: "exclamationmark.triangle.fill")
+            }
+        }
+        .displayName("Panic Restore")
+        .description("Restore Plug backups and original theme files.")
+    }
+}
+
+struct WelcomeControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.c0br4.plug.control.welcome") {
+            ControlWidgetButton(action: OpenURLIntent(url: URL(string: "plug://welcome")!)) {
+                Label("Welcome Widget", systemImage: "rectangle.3.group.fill")
+            }
+        }
+        .displayName("Welcome Widget")
+        .description("Open the Welcome widget editor in Plug.")
+    }
+}
+
+struct BackupControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.c0br4.plug.control.backup") {
+            ControlWidgetButton(action: OpenURLIntent(url: URL(string: "plug://backup")!)) {
+                Label("Backups", systemImage: "externaldrive.fill.badge.timemachine")
+            }
+        }
+        .displayName("Backups")
+        .description("Open Plug's Backup & Restore Center.")
     }
 }
 
@@ -333,5 +460,8 @@ struct PlugWidgets: WidgetBundle {
         WelcomeWidget()
         QuoteWidget()
         ClockWidget()
+        PanicControl()
+        WelcomeControl()
+        BackupControl()
     }
 }

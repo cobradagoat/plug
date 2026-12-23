@@ -3,31 +3,52 @@ import PhotosUI
 import UIKit
 import WidgetKit
 
+struct WelcomeProfile: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var names: [String]
+    var showWelcome: Bool
+    var style: String
+    var scale: Double
+    var offsetX: Double
+    var offsetY: Double
+    var imageFile: String
+}
+
 struct WelcomeWidgetView: View {
+    @State private var profiles: [WelcomeProfile] = []
+    @State private var selectedID = ""
     @State private var names = ""
     @State private var showWelcome = true
     @State private var style = "glass"
+    @State private var scale: Double = 1.0
+    @State private var offsetX: Double = 0.0
+    @State private var offsetY: Double = 0.0
     @State private var previewImage: UIImage?
     @State private var pickerItem: PhotosPickerItem?
     @State private var message = ""
     @State private var loadingImage = false
     @State private var mediumPreview = true
     @State private var largePreview = false
-    @State private var scale: Double = 1.0
-    @State private var offsetX: Double = 0.0
-    @State private var offsetY: Double = 0.0
+    @State private var didLoad = false
 
-    private let appGroupIDCorrect = "group.com.c0br4.plug"
+    private let appGroupID = "group.com.c0br4.plug"
     private let styles: [(id: String, title: String)] = [
         ("glass", "Glass"), ("minimal", "Minimal"), ("neon", "Neon")
     ]
 
     private var containerURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIDCorrect)
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
     }
 
-    private var wallpaperURL: URL? {
-        containerURL?.appendingPathComponent("Library/Caches/WelcomeWidget/wallpaper.jpg")
+    private var selectedProfile: WelcomeProfile? {
+        profiles.first { $0.id == selectedID }
+    }
+
+    private var primaryName: String {
+        names.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty }) ?? ""
     }
 
     var body: some View {
@@ -51,7 +72,45 @@ struct WelcomeWidgetView: View {
             } header: {
                 Text("Preview")
             } footer: {
-                Text("This is exactly how the WidgetKit widget renders on your Home Screen. No SpringBoard injection is used.")
+                Text("WidgetKit preview. Long-press a widget on the Home Screen and choose Edit Widget to assign a different saved profile per widget.")
+            }
+
+            Section {
+                if profiles.isEmpty {
+                    Text("Creating default profile…").foregroundStyle(.secondary)
+                } else {
+                    Picker("Active Profile", selection: $selectedID) {
+                        ForEach(profiles) { p in
+                            Text(p.name).tag(p.id)
+                        }
+                    }
+                    .onChange(of: selectedID) { _, newID in
+                        loadFields(for: newID)
+                    }
+                    TextField("Profile name", text: Binding(
+                        get: { selectedProfile?.name ?? "" },
+                        set: { newValue in
+                            guard let idx = profiles.firstIndex(where: { $0.id == selectedID }) else { return }
+                            profiles[idx].name = newValue
+                        }
+                    ))
+                    HStack {
+                        Button {
+                            addProfile()
+                        } label: { Label("New Profile", systemImage: "plus") }
+                        Spacer()
+                        if profiles.count > 1 {
+                            Button(role: .destructive) {
+                                deleteSelected()
+                            } label: { Label("Delete", systemImage: "trash") }
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                }
+            } header: {
+                Text("Profiles")
+            } footer: {
+                Text("Each profile stores its own names, style, crop and wallpaper photo.")
             }
 
             Section {
@@ -67,7 +126,7 @@ struct WelcomeWidgetView: View {
             } header: {
                 Text("Message")
             } footer: {
-                Text("Add multiple names on separate lines and the widget rotates through them every 30 minutes.")
+                Text("Multiple names rotate every 30 minutes.")
             }
 
             Section {
@@ -75,10 +134,7 @@ struct WelcomeWidgetView: View {
                     Label(previewImage == nil ? "Choose Wallpaper Photo" : "Change Wallpaper Photo", systemImage: "photo.on.rectangle.angled")
                 }
                 if loadingImage {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Loading photo…").font(.caption).foregroundStyle(.secondary)
-                    }
+                    HStack(spacing: 8) { ProgressView(); Text("Loading photo…").font(.caption).foregroundStyle(.secondary) }
                 }
                 if previewImage != nil {
                     VStack(alignment: .leading, spacing: 6) {
@@ -88,19 +144,10 @@ struct WelcomeWidgetView: View {
                             Slider(value: $scale, in: 1...3)
                             Text(String(format: "%.1fx", scale)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36)
                         }
-                        HStack {
-                            Text("X").font(.caption)
-                            Slider(value: $offsetX, in: -80...80)
-                        }
-                        HStack {
-                            Text("Y").font(.caption)
-                            Slider(value: $offsetY, in: -80...80)
-                        }
+                        HStack { Text("X").font(.caption); Slider(value: $offsetX, in: -80...80) }
+                        HStack { Text("Y").font(.caption); Slider(value: $offsetY, in: -80...80) }
                     }
-                    Button("Reset Crop") {
-                        scale = 1; offsetX = 0; offsetY = 0
-                    }
-                    .font(.caption)
+                    Button("Reset Crop") { scale = 1; offsetX = 0; offsetY = 0 }.font(.caption)
                     Button("Remove Photo", role: .destructive) {
                         previewImage = nil
                         pickerItem = nil
@@ -109,45 +156,38 @@ struct WelcomeWidgetView: View {
             } header: {
                 Text("Wallpaper")
             } footer: {
-                Text("Pick a photo or screenshot of your wallpaper from Photos. It stays on-device and is only shared with the Plug widget through the app group container.")
+                Text("Pick a photo or screenshot of your wallpaper from Photos. It stays on-device and is shared only with the Plug widget through the app group.")
             }
 
             Section {
                 Button {
                     saveWidget()
                 } label: {
-                    Label("Save & Refresh Widget", systemImage: "square.and.arrow.down")
+                    Label("Save Profile & Refresh Widgets", systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(names.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || previewImage == nil)
+                .disabled(names.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || previewImage == nil || profiles.isEmpty)
 
                 if !message.isEmpty {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("Apply")
             } footer: {
-                Text("After saving: long-press the Home Screen → tap + → search \"Plug\" → add the Welcome Back widget. Resize between Small and Medium freely.")
+                Text("After saving: long-press Home Screen → + → Plug → Welcome Back. Long-press the widget → Edit Widget to pick a profile per widget instance.")
             }
         }
         .listStyle(.insetGrouped)
         .plugScreenBackground()
         .navigationTitle("Welcome Widget")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            loadSaved()
-            loadImage()
-        }
+        .onAppear { if !didLoad { didLoad = true; loadAll() } }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             loadingImage = true
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
                     await MainActor.run {
                         previewImage = image
                         loadingImage = false
@@ -198,75 +238,126 @@ struct WelcomeWidgetView: View {
         .frame(maxWidth: .infinity)
         .aspectRatio(CGFloat(largePreview ? 1 : (mediumPreview ? 2 : 1)), contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.16), lineWidth: 1)
-        )
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
     }
 
-    private var primaryName: String {
-        names.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first(where: { !$0.isEmpty }) ?? ""
-    }
+    // MARK: - Data
 
-    private func loadSaved() {
-        let defaults = UserDefaults(suiteName: appGroupIDCorrect)
-        if let savedNames = defaults?.string(forKey: "welcomeWidgetNames") {
-            names = savedNames
-        } else if let savedName = defaults?.string(forKey: "welcomeWidgetName") {
-            names = savedName
+    private func loadAll() {
+        if let data = UserDefaults(suiteName: appGroupID)?.data(forKey: "welcomeWidgetProfiles"),
+           let list = try? JSONDecoder().decode([WelcomeProfile].self, from: data), !list.isEmpty {
+            profiles = list
+        } else {
+            let legacy = WelcomeWidgetStore.load()
+            let id = UUID().uuidString
+            profiles = [WelcomeProfile(id: id, name: "Default", names: legacy.names.isEmpty ? ["Friend"] : legacy.names,
+                                       showWelcome: legacy.showWelcome, style: legacy.style, scale: legacy.scale,
+                                       offsetX: legacy.offsetX, offsetY: legacy.offsetY, imageFile: "\(id).jpg")]
+            migrateLegacyImage(to: "\(id).jpg")
+            saveProfiles()
         }
-        if let savedShow = defaults?.object(forKey: "welcomeWidgetShowWelcome") as? Bool { showWelcome = savedShow }
-        if let savedStyle = defaults?.string(forKey: "welcomeWidgetStyle") { style = savedStyle }
-        if let savedScale = defaults?.object(forKey: "welcomeWidgetScale") as? Double { scale = max(1, savedScale) }
-        if let savedX = defaults?.object(forKey: "welcomeWidgetOffsetX") as? Double { offsetX = savedX }
-        if let savedY = defaults?.object(forKey: "welcomeWidgetOffsetY") as? Double { offsetY = savedY }
+        let active = UserDefaults(suiteName: appGroupID)?.string(forKey: "welcomeWidgetActiveProfile")
+        selectedID = profiles.first(where: { $0.id == active })?.id ?? profiles.first?.id ?? ""
+        loadFields(for: selectedID)
     }
 
-    private func loadImage() {
-        guard let url = wallpaperURL, let image = UIImage(contentsOfFile: url.path) else { return }
-        previewImage = image
+    private func migrateLegacyImage(to fileName: String) {
+        guard let container = containerURL else { return }
+        let dir = container.appendingPathComponent("Library/Caches/WelcomeWidget")
+        let old = dir.appendingPathComponent("wallpaper.jpg")
+        let new = dir.appendingPathComponent(fileName)
+        if FileManager.default.fileExists(atPath: old.path), !FileManager.default.fileExists(atPath: new.path) {
+            try? FileManager.default.copyItem(at: old, to: new)
+        }
     }
 
-    private func saveWidget() {
+    private func loadFields(for id: String) {
+        guard let p = profiles.first(where: { $0.id == id }) else { return }
+        names = p.names.joined(separator: "\n")
+        showWelcome = p.showWelcome
+        style = p.style
+        scale = max(1, p.scale)
+        offsetX = p.offsetX
+        offsetY = p.offsetY
+        if let container = containerURL {
+            let url = container.appendingPathComponent("Library/Caches/WelcomeWidget").appendingPathComponent(p.imageFile)
+            previewImage = UIImage(contentsOfFile: url.path)
+        } else {
+            previewImage = nil
+        }
+    }
+
+    private func saveProfiles() {
+        if let data = try? JSONEncoder().encode(profiles) {
+            UserDefaults(suiteName: appGroupID)?.set(data, forKey: "welcomeWidgetProfiles")
+        }
+        UserDefaults(suiteName: appGroupID)?.set(selectedID, forKey: "welcomeWidgetActiveProfile")
+        UserDefaults(suiteName: appGroupID)?.synchronize()
+    }
+
+    private func addProfile() {
+        saveCurrentFieldsToArrayOnly()
+        let id = UUID().uuidString
+        let p = WelcomeProfile(id: id, name: "Profile \(profiles.count + 1)", names: ["Friend"], showWelcome: true,
+                               style: "glass", scale: 1, offsetX: 0, offsetY: 0, imageFile: "\(id).jpg")
+        profiles.append(p)
+        selectedID = id
+        loadFields(for: id)
+        message = "New profile created. Edit it and tap Save."
+    }
+
+    private func deleteSelected() {
+        guard profiles.count > 1, let idx = profiles.firstIndex(where: { $0.id == selectedID }) else { return }
+        let removed = profiles.remove(at: idx)
+        if let container = containerURL {
+            try? FileManager.default.removeItem(at: container.appendingPathComponent("Library/Caches/WelcomeWidget").appendingPathComponent(removed.imageFile))
+        }
+        selectedID = profiles.first?.id ?? ""
+        loadFields(for: selectedID)
+        saveProfiles()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func saveCurrentFieldsToArrayOnly() {
+        guard let idx = profiles.firstIndex(where: { $0.id == selectedID }) else { return }
         let cleanNames = names.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard let first = cleanNames.first, let image = previewImage else {
-            message = "Enter a name and choose a wallpaper photo first."
+        profiles[idx].names = cleanNames.isEmpty ? ["Friend"] : cleanNames
+        profiles[idx].showWelcome = showWelcome
+        profiles[idx].style = style
+        profiles[idx].scale = scale
+        profiles[idx].offsetX = offsetX
+        profiles[idx].offsetY = offsetY
+    }
+
+    private func saveWidget() {
+        saveCurrentFieldsToArrayOnly()
+        guard let idx = profiles.firstIndex(where: { $0.id == selectedID }),
+              let image = previewImage else {
+            message = "Choose a wallpaper photo first."
             return
         }
-        guard let container = containerURL, let dest = wallpaperURL else {
-            message = "App Group container is unavailable. Keep the group.com.c0br4.plug entitlement when signing this IPA."
+        guard let container = containerURL else {
+            message = "App Group container is unavailable. Keep group.com.c0br4.plug when signing."
             return
         }
-        // Downscale to keep the app-group image compact and fast for WidgetKit.
+        let dir = container.appendingPathComponent("Library/Caches/WelcomeWidget", isDirectory: true)
+        let dest = dir.appendingPathComponent(profiles[idx].imageFile)
         let maxSide: CGFloat = 1600
         let factor = min(1, maxSide / max(image.size.width, image.size.height))
         let target = CGSize(width: image.size.width * factor, height: image.size.height * factor)
-        let renderer = UIGraphicsImageRenderer(size: target)
-        let resized = renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: target))
-        }
+        let resized = UIGraphicsImageRenderer(size: target).image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
         guard let data = resized.jpegData(compressionQuality: 0.88) else {
             message = "Could not encode the wallpaper image."
             return
         }
         do {
-            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try data.write(to: dest, options: .atomic)
-            let defaults = UserDefaults(suiteName: appGroupIDCorrect)
-            defaults?.set(first, forKey: "welcomeWidgetName")
-            defaults?.set(cleanNames.joined(separator: "\n"), forKey: "welcomeWidgetNames")
-            defaults?.set(showWelcome, forKey: "welcomeWidgetShowWelcome")
-            defaults?.set(style, forKey: "welcomeWidgetStyle")
-            defaults?.set(scale, forKey: "welcomeWidgetScale")
-            defaults?.set(offsetX, forKey: "welcomeWidgetOffsetX")
-            defaults?.set(offsetY, forKey: "welcomeWidgetOffsetY")
-            defaults?.synchronize()
+            saveProfiles()
             WidgetCenter.shared.reloadAllTimelines()
-            message = "Saved. Long-press the Home Screen → + → Plug → Welcome Back."
+            message = "Saved profile \(profiles[idx].name). Long-press widget → Edit Widget to choose it per widget."
         } catch {
             message = "Save failed: \(error.localizedDescription)"
         }
