@@ -662,7 +662,13 @@ final class IconThemeModel: ObservableObject {
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw IconThemeError.io("Theme library returned HTTP \(http.statusCode)")
             }
-            let library = try JSONDecoder().decode(CommunityThemeLibrary.self, from: data)
+            // Tolerate trailing commas from mobile GitHub web manifest edits.
+            var jsonData = data
+            if let text = String(data: data, encoding: .utf8) {
+                let sanitized = text.replacingOccurrences(of: ",\\s*([}\\]])", with: "$1", options: .regularExpression)
+                if let fixed = sanitized.data(using: .utf8) { jsonData = fixed }
+            }
+            let library = try JSONDecoder().decode(CommunityThemeLibrary.self, from: jsonData)
             communityThemes = library.themes
         } catch {
             communityError = error.localizedDescription
