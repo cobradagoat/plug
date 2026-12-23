@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#65C84A"/>
+      <stop offset="55%" stop-color="#3FA83A"/>
+      <stop offset="100%" stop-color="#2B7F2F"/>
+    </linearGradient>
+    <radialGradient id="pig" cx="38%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#FFD0DF"/>
+      <stop offset="52%" stop-color="#FFA9C5"/>
+      <stop offset="100%" stop-color="#EE7FA4"/>
+    </radialGradient>
+    <linearGradient id="snout" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFC2D5"/>
+      <stop offset="100%" stop-color="#F58FB0"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E7B872"/>
+      <stop offset="100%" stop-color="#B87A36"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7A8088"/>
+      <stop offset="45%" stop-color="#3B4047"/>
+      <stop offset="100%" stop-color="#1A1D22"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#123318" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- grass field -->
+  <rect width="1024" height="1024" fill="url(#grass)"/>
+  <g stroke="#2A7C30" stroke-width="9" stroke-linecap="round" opacity="0.42">
+    <path d="M40 90 l18 -38 M120 160 l-16 -44 M210 60 l12 -36 M310 140 l-14 -40 M420 70 l20 -42 M560 120 l-18 -36 M660 60 l18 -42 M770 150 l-16 -44 M880 80 l18 -40 M970 170 l-20 -36"/>
+    <path d="M70 300 l16 -40 M190 250 l-18 -42 M300 330 l14 -36 M480 270 l18 -42 M610 340 l-16 -38 M760 280 l18 -40 M900 340 l-18 -42 M980 260 l12 -36"/>
+    <path d="M60 600 l18 -40 M160 700 l-16 -42 M250 830 l18 -40 M930 640 l-16 -40 M850 800 l18 -42 M960 900 l-18 -38"/>
+    <path d="M40 930 l16 -40 M150 980 l-16 -36 M330 950 l18 -38 M700 940 l-16 -36 M850 980 l16 -38"/>
+  </g>
+  <g stroke="#8BE064" stroke-width="7" stroke-linecap="round" opacity="0.45">
+    <path d="M90 200 l10 -28 M230 180 l-10 -30 M350 90 l10 -26 M520 190 l-10 -28 M690 100 l10 -28 M820 220 l-10 -30 M930 110 l10 -28"/>
+    <path d="M120 520 l10 -28 M300 520 l-10 -28 M920 520 l10 -28 M60 790 l10 -28 M230 760 l-10 -28 M780 880 l10 -28"/>
+  </g>
+
+  <!-- shadow under pig -->
+  <ellipse cx="540" cy="864" rx="300" ry="52" fill="#194B20" opacity="0.35"/>
+
+  <!-- pig legs -->
+  <g filter="url(#shadow)">
+    <rect x="352" y="720" width="92" height="150" rx="26" fill="#E57C9F"/>
+    <rect x="672" y="700" width="92" height="160" rx="26" fill="#E57C9F"/>
+    <rect x="458" y="745" width="90" height="138" rx="26" fill="#F08FB0"/>
+    <rect x="584" y="740" width="90" height="142" rx="26" fill="#F08FB0"/>
+    <rect x="344" y="838" width="108" height="48" rx="20" fill="#7A3D55"/>
+    <rect x="664" y="834" width="108" height="48" rx="20" fill="#7A3D55"/>
+    <rect x="450" y="858" width="106" height="46" rx="20" fill="#8B4862"/>
+    <rect x="576" y="856" width="106" height="46" rx="20" fill="#8B4862"/>
+  </g>
+
+  <!-- curly tail -->
+  <path d="M810 548 C 885 520, 920 590, 862 620 C 825 640, 800 600, 838 580 C 872 562, 900 610, 866 646" fill="none" stroke="#F28CAE" stroke-width="22" stroke-linecap="round"/>
+
+  <!-- pig body -->
+  <g filter="url(#shadow)">
+    <ellipse cx="574" cy="582" rx="270" ry="226" fill="url(#pig)"/>
+    <ellipse cx="620" cy="640" rx="170" ry="120" fill="#F48CB0" opacity="0.35"/>
+    <!-- head -->
+    <circle cx="402" cy="528" r="220" fill="url(#pig)"/>
+    <!-- ears -->
+    <path d="M262 372 L 214 238 L 366 312 Z" fill="#E77FA3"/>
+    <path d="M276 360 L 246 282 L 334 320 Z" fill="#FFB7CF"/>
+    <path d="M512 350 L 606 236 L 620 408 Z" fill="#E77FA3"/>
+    <path d="M518 356 L 582 286 L 592 394 Z" fill="#FFB7CF"/>
+    <!-- top head bump from bonk -->
+    <path d="M356 318 Q 400 270 452 320" fill="none" stroke="#D8668D" stroke-width="14" stroke-linecap="round" opacity="0.7"/>
+  </g>
+
+  <!-- snout -->
+  <g filter="url(#shadow)">
+    <ellipse cx="318" cy="602" rx="122" ry="88" fill="url(#snout)"/>
+    <ellipse cx="278" cy="600" rx="20" ry="30" fill="#B74E73"/>
+    <ellipse cx="356" cy="600" rx="20" ry="30" fill="#B74E73"/>
+    <ellipse cx="276" cy="592" rx="7" ry="10" fill="#E58BA8" opacity="0.7"/>
+    <ellipse cx="354" cy="592" rx="7" ry="10" fill="#E58BA8" opacity="0.7"/>
+  </g>
+
+  <!-- eyes -->
+  <ellipse cx="356" cy="432" rx="30" ry="36" fill="#2B1B24"/>
+  <ellipse cx="486" cy="432" rx="30" ry="36" fill="#2B1B24"/>
+  <circle cx="346" cy="418" r="11" fill="#FFFFFF"/>
+  <circle cx="476" cy="418" r="11" fill="#FFFFFF"/>
+  <circle cx="365" cy="446" r="6" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="495" cy="446" r="6" fill="#FFFFFF" opacity="0.55"/>
+  <!-- eyebrows -->
+  <path d="M318 380 Q 352 358 388 376" fill="none" stroke="#B95678" stroke-width="12" stroke-linecap="round"/>
+  <path d="M452 376 Q 488 358 522 380" fill="none" stroke="#B95678" stroke-width="12" stroke-linecap="round"/>
+  <!-- blush -->
+  <ellipse cx="286" cy="522" rx="40" ry="24" fill="#FF6F9D" opacity="0.35"/>
+  <ellipse cx="552" cy="522" rx="40" ry="24" fill="#FF6F9D" opacity="0.35"/>
+
+  <!-- BONK starburst -->
+  <g transform="translate(232 188) rotate(-13) scale(0.86)">
+    <polygon points="0,-148 46,-74 136,-116 108,-30 190,-10 124,48 170,118 82,104 58,176 0,124 -62,174 -84,100 -172,118 -126,46 -190,-12 -110,-32 -138,-116 -48,-74"
+             fill="#FFE66B" stroke="#F0443E" stroke-width="14" stroke-linejoin="round"/>
+    <text x="0" y="34" text-anchor="middle" font-family="DejaVu Sans, Arial Black, sans-serif" font-weight="900" font-size="128" letter-spacing="2" fill="#FFFFFF" stroke="#211A14" stroke-width="14" paint-order="stroke" transform="rotate(5)">BONK</text>
+  </g>
+
+  <!-- hammer -->
+  <g filter="url(#shadow)">
+    <g transform="rotate(-20 650 250)">
+      <rect x="548" y="216" width="560" height="72" rx="28" fill="url(#wood)"/>
+      <rect x="548" y="236" width="560" height="14" rx="7" fill="#FFE0A8" opacity="0.45"/>
+      <!-- metal head -->
+      <rect x="404" y="130" width="196" height="244" rx="26" fill="url(#steel)"/>
+      <rect x="428" y="152" width="142" height="32" rx="14" fill="#A9B0B8" opacity="0.45"/>
+      <rect x="404" y="340" width="196" height="34" rx="16" fill="#101216" opacity="0.65"/>
+      <rect x="568" y="216" width="46" height="72" rx="14" fill="#6B4322" opacity="0.55"/>
+    </g>
+    <!-- hand -->
+    <g transform="translate(848 206) rotate(-18)">
+      <ellipse cx="56" cy="74" rx="112" ry="88" fill="#F2C29F"/>
+      <ellipse cx="14" cy="34" rx="46" ry="34" fill="#F7D2B6"/>
+      <ellipse cx="78" cy="16" rx="44" ry="32" fill="#F7D2B6"/>
+      <ellipse cx="136" cy="28" rx="38" ry="30" fill="#F2C29F"/>
+      <path d="M-40 86 Q 50 126 150 84" fill="none" stroke="#D99A72" stroke-width="12" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- bonk motion lines -->
+  <g stroke="#FFF4A8" stroke-width="14" stroke-linecap="round" opacity="0.9">
+    <path d="M276 300 l-34 -44"/>
+    <path d="M330 286 l-6 -56"/>
+    <path d="M386 296 l28 -46"/>
+  </g>
+
+  <!-- mud droplets -->
+  <g fill="#6B4322" opacity="0.85">
+    <circle cx="232" cy="846" r="18"/>
+    <circle cx="286" cy="884" r="10"/>
+    <circle cx="176" cy="884" r="9"/>
+  </g>
+</svg>

@@ -1,0 +1,1278 @@
+import Foundation
+import Combine
+
+// MARK: - Definitions
+
+enum PlugEscapeChoice: Int, CaseIterable, Identifiable {
+    case auto = 0
+    case facetime = 1
+    case tcc = 2
+    case kamui = 3
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return "Auto"
+        case .facetime: return "FaceTime race"
+        case .tcc: return "TCC race"
+        case .kamui: return "KAMUI class-7"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .auto: return "FaceTime race → TCC race → KAMUI class-7 extension"
+        case .facetime: return "CVE-2026-132466 path, KAMUI fallback"
+        case .tcc: return "CVE-2026-132413 path, KAMUI fallback"
+        case .kamui: return "MCM part-directory symlink extension"
+        }
+    }
+}
+
+enum SpringboardTweak: String, CaseIterable, Identifiable {
+    case dock
+    case homeBar
+    case folderBG
+    case folderBlur
+    case ccModuleBG
+    case notifBG
+    case switcherBlur
+    case podBG
+
+    var id: String { rawValue }
+    var order: Int { SpringboardTweak.allCases.firstIndex(of: self) ?? 0 }
+
+    var defaultsKey: String { "sb_\(rawValue)" }
+
+    var title: String {
+        switch self {
+        case .dock: return "Dock"
+        case .homeBar: return "Home Bar"
+        case .folderBG: return "Folder Background"
+        case .folderBlur: return "Folder Blur"
+        case .ccModuleBG: return "CC Module Background"
+        case .notifBG: return "Notification Background"
+        case .switcherBlur: return "App Switcher Blur"
+        case .podBG: return "Library Pod Background"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .dock: return "Corrupt dockLight / dockDark material recipes"
+        case .homeBar: return "Corrupt MaterialKit Assets.car"
+        case .folderBG: return "Corrupt folder material recipes"
+        case .folderBlur: return "Corrupt folder expanded-background recipes"
+        case .ccModuleBG: return "Corrupt Control Center module recipe"
+        case .notifBG: return "Corrupt notification platter recipes"
+        case .switcherBlur: return "Corrupt app switcher backdrop recipes"
+        case .podBG: return "Corrupt App Library pod visual styles"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .dock: return "dock.rectangle"
+        case .homeBar: return "iphone"
+        case .folderBG: return "folder.fill"
+        case .folderBlur: return "folder.circle"
+        case .ccModuleBG: return "switch.2"
+        case .notifBG: return "platter.filled.top.iphone"
+        case .switcherBlur: return "apps.iphone"
+        case .podBG: return "square.stack.3d.up.fill"
+        }
+    }
+
+    /// Upper bound from lara's SpringBoard view: the old materialrecipe
+    /// approach was capped at iOS 18.9 (Home Bar and App Switcher at 26.0).
+    /// iOS 26's SBDockView draws the dock through SBHomeScreenMaterialView /
+    /// Liquid Glass, so rewriting dockDark/dockLight no longer changes it.
+    var maxSupportedVersion: (major: Int, minor: Int) {
+        switch self {
+        case .homeBar, .switcherBlur:
+            return (26, 0)
+        default:
+            return (18, 9)
+        }
+    }
+
+    var isSupportedOnThisOS: Bool {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let max = maxSupportedVersion
+        if os.majorVersion != max.major { return os.majorVersion < max.major }
+        return os.minorVersion <= max.minor
+    }
+
+    var unsupportedNote: String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        switch self {
+        case .dock:
+            return "iOS \(os.majorVersion) draws the dock with Liquid Glass (SBHomeScreenMaterialView); dockDark/dockLight.materialrecipe are legacy (supported through iOS 18.9)"
+        case .homeBar, .switcherBlur:
+            return "legacy recipe supported through iOS 26.0; this is iOS \(os.majorVersion).\(os.minorVersion)"
+        default:
+            return "legacy recipe supported through iOS 18.9; this is iOS \(os.majorVersion).\(os.minorVersion)"
+        }
+    }
+
+    var paths: [String] {
+        let base = "/System/Library/PrivateFrameworks/"
+        switch self {
+        case .dock:
+            return [base + "CoreMaterial.framework/dockDark.materialrecipe",
+                    base + "CoreMaterial.framework/dockLight.materialrecipe"]
+        case .homeBar:
+            return [base + "MaterialKit.framework/Assets.car"]
+        case .folderBG:
+            return [base + "SpringBoardHome.framework/folderLight.materialrecipe",
+                    base + "SpringBoardHome.framework/folderDark.materialrecipe",
+                    base + "SpringBoardHome.framework/folderDarkSimplified.materialrecipe"]
+        case .folderBlur:
+            return [base + "SpringBoardHome.framework/folderExpandedBackgroundHome.materialrecipe",
+                    base + "SpringBoardHome.framework/folderExpandedBackgroundHomeSimplified.materialrecipe"]
+        case .ccModuleBG:
+            return [base + "CoreMaterial.framework/modules.materialrecipe"]
+        case .notifBG:
+            return [base + "CoreMaterial.framework/plattersDark.materialrecipe",
+                    base + "CoreMaterial.framework/platters.materialrecipe"]
+        case .switcherBlur:
+            return [base + "SpringBoard.framework/homeScreenBackdrop-application.materialrecipe",
+                    base + "SpringBoard.framework/homeScreenBackdrop-switcher.materialrecipe"]
+        case .podBG:
+            return [base + "SpringBoardHome.framework/podBackgroundViewLight.visualstyleset",
+                    base + "SpringBoardHome.framework/podBackgroundViewDark.visualstyleset"]
+        }
+    }
+}
+
+enum SpringboardPref: String, CaseIterable, Identifiable {
+    case noLowPower = "SBHideLowPowerAlerts"
+    case dontLockAfterRespring = "SBDontLockAfterCrash"
+    case wifiRSSI = "SBShowRSSI"
+    case cellularRSSI = "SBShowGSMRSSI"
+
+    var id: String { rawValue }
+    var defaultsKey: String { "pref_\(rawValue)" }
+
+    var title: String {
+        switch self {
+        case .noLowPower: return "No Low Power Alerts"
+        case .dontLockAfterRespring: return "Don't Lock After Respring"
+        case .wifiRSSI: return "Numeric Wi-Fi Strength"
+        case .cellularRSSI: return "Numeric Cellular Strength"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .noLowPower: return "Hide the 20% low-battery alert"
+        case .dontLockAfterRespring: return "Stay unlocked after a respring"
+        case .wifiRSSI: return "Show Wi-Fi RSSI instead of bars"
+        case .cellularRSSI: return "Show cellular RSSI instead of bars"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .noLowPower: return "battery.25"
+        case .dontLockAfterRespring: return "lock.open.fill"
+        case .wifiRSSI: return "wifi"
+        case .cellularRSSI: return "antenna.radiowaves.left.and.right"
+        }
+    }
+}
+
+enum GestaltTweak: String, CaseIterable, Identifiable {
+    case dynamicIsland
+    case alwaysOnDisplay
+    case aodVibrancy
+    case bootChime
+    case chargeLimit
+    case tapToWake
+    case stageManager
+    case applePencil
+    case actionButton
+    case collisionSOS
+    case parallax
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dynamicIsland: return "Dynamic Island"
+        case .alwaysOnDisplay: return "Always-On Display"
+        case .aodVibrancy: return "AOD Vibrancy"
+        case .bootChime: return "Boot Chime"
+        case .chargeLimit: return "80% Charge Limit"
+        case .tapToWake: return "Tap to Wake"
+        case .stageManager: return "Stage Manager"
+        case .applePencil: return "Apple Pencil"
+        case .actionButton: return "Action Button"
+        case .collisionSOS: return "Collision SOS"
+        case .parallax: return "Disable Parallax"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .dynamicIsland: return "YlEt… = true and ArtworkDeviceSubType = 2556"
+        case .alwaysOnDisplay: return "Two CacheExtra AOD keys"
+        case .aodVibrancy: return "AOD vibrancy key"
+        case .bootChime: return "Play the chime at boot"
+        case .chargeLimit: return "Limit charging to 80%"
+        case .tapToWake: return "Wake the display on tap"
+        case .stageManager: return "Enable Stage Manager"
+        case .applePencil: return "Enable Apple Pencil support"
+        case .actionButton: return "Enable Action Button settings"
+        case .collisionSOS: return "Enable Crash Detection SOS"
+        case .parallax: return "Set UIParallaxCapability = false"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .dynamicIsland: return "capsule.fill"
+        case .alwaysOnDisplay: return "moon.fill"
+        case .aodVibrancy: return "sparkles"
+        case .bootChime: return "bell.fill"
+        case .chargeLimit: return "battery.75"
+        case .tapToWake: return "hand.tap.fill"
+        case .stageManager: return "rectangle.split.3x1.fill"
+        case .applePencil: return "pencil.and.outline"
+        case .actionButton: return "circle.circle.fill"
+        case .collisionSOS: return "exclamationmark.triangle.fill"
+        case .parallax: return "square.on.square"
+        }
+    }
+
+    var enableActions: [(path: String, value: Any)] {
+        switch self {
+        case .dynamicIsland:
+            return [("CacheExtra.YlEtTtHlNesRBMal1CqRaA", true),
+                    ("CacheExtra.oPeik/9e8lQWMszEjbPzng.ArtworkDeviceSubType", 2556)]
+        case .alwaysOnDisplay:
+            return [("CacheExtra.2OOJf1VhaM7NxfRok3HbWQ", true),
+                    ("CacheExtra.j8/Omm6s1lsmTDFsXjsBfA", true)]
+        case .aodVibrancy:
+            return [("CacheExtra.ykpu7qyhqFweVMKtxNylWA", true)]
+        case .bootChime:
+            return [("CacheExtra.QHxt+hGLaBPbQJbXiUJX3w", true)]
+        case .chargeLimit:
+            return [("CacheExtra.37NVydb//GP/GrhuTN+exg", true)]
+        case .tapToWake:
+            return [("CacheExtra.yZf3GTRMGTuwSV/lD7Cagw", true)]
+        case .stageManager:
+            return [("CacheExtra.qeaj75wk3HF4DwQ8qbIi7g", true)]
+        case .applePencil:
+            return [("CacheExtra.yhHcB0iH0d1XzPO/CFd3ow", true)]
+        case .actionButton:
+            return [("CacheExtra.cT44WE1EohiwRzhsZ8xEsw", true)]
+        case .collisionSOS:
+            return [("CacheExtra.HCzWusHQwZDea6nNhaKndw", true)]
+        case .parallax:
+            return [("CacheExtra.UIParallaxCapability", false)]
+        }
+    }
+
+    var disableActions: [(path: String, value: Any?)] {
+        if self == .parallax {
+            return [("CacheExtra.UIParallaxCapability", true)]
+        }
+        return [(enableActions[0].path, nil)]
+    }
+}
+
+struct PlugPreset: Identifiable {
+    let id: String
+    let title: String
+    let tagline: String
+    let icon: String
+    let tintHex: UInt32
+    let springboard: [SpringboardTweak: Bool]
+    let prefs: [SpringboardPref: Bool]
+    let gestalt: [GestaltTweak: Bool]
+    let clearBlacklists: Bool
+    let respring: Bool
+
+    var bullets: [String] {
+        var out: [String] = []
+        out += springboard.filter { $0.value }.keys.sorted { $0.order < $1.order }.map {
+            $0.isSupportedOnThisOS ? $0.title : "\($0.title) (legacy)"
+        }
+        out += prefs.filter { $0.value }.keys.sorted { $0.rawValue < $1.rawValue }.map { $0.title }
+        let orderedGestalt = GestaltTweak.allCases.filter { gestalt[$0] == true }
+        out += orderedGestalt.map { $0.title }
+        if clearBlacklists { out.append("Certificate blacklists") }
+        return out
+    }
+
+    static let builtIn: [PlugPreset] = [
+        PlugPreset(
+            id: "ghost-home",
+            title: "Ghost Home",
+            tagline: "Strip the Home Screen back to icons and wallpaper.",
+            icon: "house.fill",
+            tintHex: 0x5AC8FA,
+            springboard: [.dock: true, .homeBar: true, .folderBG: true, .folderBlur: true,
+                          .switcherBlur: true, .podBG: true],
+            prefs: [.noLowPower: true],
+            gestalt: [:],
+            clearBlacklists: false,
+            respring: true
+        ),
+        PlugPreset(
+            id: "dynamic-island",
+            title: "Dynamic Island+",
+            tagline: "Island, always-on display, vibrancy and tap-to-wake.",
+            icon: "capsule.fill",
+            tintHex: 0xFF6FA8,
+            springboard: [:],
+            prefs: [:],
+            gestalt: [.dynamicIsland: true, .alwaysOnDisplay: true,
+                      .aodVibrancy: true, .tapToWake: true],
+            clearBlacklists: false,
+            respring: true
+        ),
+        PlugPreset(
+            id: "chime-charge",
+            title: "Chime & Charge",
+            tagline: "Boot chime, 80% charge limit and Collision SOS.",
+            icon: "bell.fill",
+            tintHex: 0xFFB340,
+            springboard: [:],
+            prefs: [:],
+            gestalt: [.bootChime: true, .chargeLimit: true, .collisionSOS: true],
+            clearBlacklists: false,
+            respring: true
+        ),
+        PlugPreset(
+            id: "uncaged",
+            title: "Uncaged",
+            tagline: "Clear legacy certificate blacklists and quiet low-power alerts.",
+            icon: "xmark.seal.fill",
+            tintHex: 0x57E2A2,
+            springboard: [:],
+            prefs: [.noLowPower: true],
+            gestalt: [:],
+            clearBlacklists: true,
+            respring: false
+        ),
+        PlugPreset(
+            id: "power-user",
+            title: "Power User",
+            tagline: "Stage Manager, Apple Pencil, Action Button, no parallax.",
+            icon: "bolt.fill",
+            tintHex: 0xA995FF,
+            springboard: [:],
+            prefs: [:],
+            gestalt: [.stageManager: true, .applePencil: true,
+                      .actionButton: true, .parallax: true],
+            clearBlacklists: false,
+            respring: true
+        ),
+        PlugPreset(
+            id: "minimal-home",
+            title: "Minimal Home",
+            tagline: "Strip every legacy SpringBoard surface and quiet low-power alerts.",
+            icon: "rectangle.dashed",
+            tintHex: 0x3B82F6,
+            springboard: [.dock: true, .homeBar: true, .folderBG: true, .folderBlur: true,
+                          .ccModuleBG: true, .notifBG: true, .switcherBlur: true, .podBG: true],
+            prefs: [.noLowPower: true, .dontLockAfterRespring: true],
+            gestalt: [:],
+            clearBlacklists: false,
+            respring: true
+        ),
+        PlugPreset(
+            id: "always-on",
+            title: "Always On",
+            tagline: "Always-On Display, AOD vibrancy, tap-to-wake and parallax off.",
+            icon: "moon.stars.fill",
+            tintHex: 0x818CF8,
+            springboard: [:],
+            prefs: [:],
+            gestalt: [.alwaysOnDisplay: true, .aodVibrancy: true, .tapToWake: true, .parallax: true],
+            clearBlacklists: false,
+            respring: true
+        ),
+        PlugPreset(
+            id: "quiet-phone",
+            title: "Quiet Phone",
+            tagline: "No low-power alerts, no lock after respring, numeric radios.",
+            icon: "bell.slash.fill",
+            tintHex: 0x34D399,
+            springboard: [:],
+            prefs: [.noLowPower: true, .dontLockAfterRespring: true, .wifiRSSI: true, .cellularRSSI: true],
+            gestalt: [:],
+            clearBlacklists: false,
+            respring: false
+        ),
+        PlugPreset(
+            id: "full-unlock",
+            title: "Full Unlock",
+            tagline: "Every built-in MobileGestalt feature toggle in one pass.",
+            icon: "lock.open.fill",
+            tintHex: 0x22D3EE,
+            springboard: [:],
+            prefs: [:],
+            gestalt: [.dynamicIsland: true, .alwaysOnDisplay: true, .aodVibrancy: true,
+                      .bootChime: true, .chargeLimit: true, .tapToWake: true,
+                      .stageManager: true, .applePencil: true, .actionButton: true,
+                      .collisionSOS: true, .parallax: true],
+            clearBlacklists: false,
+            respring: true
+        ),
+    ]
+}
+
+struct PlugLogLine: Identifiable {
+    let id = UUID()
+    let time = Date()
+    let text: String
+}
+
+struct PlugBlacklistFile: Identifiable {
+    let id = UUID()
+    let name: String
+    let path: String
+    let exists: Bool
+    let empty: Bool
+    let backup: Bool
+    let size: Int
+    let detail: String
+}
+
+// MARK: - Model
+
+final class PlugModel: ObservableObject {
+    static let shared = PlugModel()
+
+    // MDC state
+    @Published private(set) var escapeActive = false
+    @Published private(set) var escapeBusy = false
+    @Published private(set) var escapeProvider = "closed"
+    @Published private(set) var faceTimeEscaped = false
+    @Published private(set) var tccEscaped = false
+    @Published private(set) var kamuiEscaped = false
+    @Published private(set) var kamuiReady = false
+    @Published private(set) var escapeError = ""
+
+    // Work state
+    @Published private(set) var busy = false
+    @Published private(set) var lastMessage = "MDC is idle."
+    @Published private(set) var log: [PlugLogLine] = []
+
+    // Sheets
+    @Published var showEscapeSheet = false
+    @Published var showLog = false
+    @Published var preferredEscape: PlugEscapeChoice = .auto
+
+    // Blacklists
+    @Published private(set) var blacklistFiles: [PlugBlacklistFile] = []
+    @Published private(set) var blacklistMessage = "Open MDC, then Check."
+    @Published private(set) var blacklistBusy = false
+    @Published private(set) var airliftPaired = false
+    private var airliftBlacklistNote: String?
+
+    static let blacklistPaths: [(name: String, path: String)] = [
+        ("Rejections.plist", "/private/var/db/MobileIdentityData/Rejections.plist"),
+        ("AuthListBannedUpps.plist", "/private/var/db/MobileIdentityData/AuthListBannedUpps.plist"),
+        ("AuthListBannedCdHashes.plist", "/private/var/db/MobileIdentityData/AuthListBannedCdHashes.plist"),
+    ]
+
+    private static let blankBlacklistPlist: Data = {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict/>\n</plist>\n"
+        return Data(xml.utf8)
+    }()
+
+    var canEditBlacklists: Bool { escapeActive || airliftPaired }
+
+    private func pairingPathIfPresent() -> String? {
+        let path = PairingController.pairingFilePath()
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+        return size > 0 ? path : nil
+    }
+
+    private var observers: [NSObjectProtocol] = []
+    private var didAutoOpen = false
+    private let mgDirectory = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches"
+    private let mgPath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
+    private let springboardPrefsPath = "/var/mobile/Library/Preferences/com.apple.springboard.plist"
+    private var mgGrantHandle: Int64 = -1
+    private var mgGrantRoute = ""
+    private var mgLastError = ""
+
+    private init() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: Notification.Name("MDC27LogNotification"),
+                                            object: nil, queue: .main) { [weak self] note in
+            if let line = note.userInfo?["line"] as? String {
+                self?.appendLog("[mdc] \(line)")
+            }
+        })
+        let saved = UserDefaults.standard.integer(forKey: "plug.preferredEscape")
+        preferredEscape = PlugEscapeChoice(rawValue: saved) ?? .auto
+    }
+
+    // MARK: Logging
+
+    func appendLog(_ text: String) {
+        let work = { [weak self] in
+            guard let self else { return }
+            self.log.append(PlugLogLine(text: text))
+            if self.log.count > 700 {
+                self.log.removeFirst(self.log.count - 700)
+            }
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    func clearLog() {
+        log.removeAll()
+    }
+
+    // MARK: Escape lifecycle
+
+    func autoOpenIfNeeded() {
+        guard !didAutoOpen else { return }
+        didAutoOpen = true
+        if !escapeActive && !escapeBusy {
+            openEscape(preferredEscape)
+        }
+        refreshBlacklistStatus()
+    }
+
+    func setPreferredEscape(_ choice: PlugEscapeChoice) {
+        preferredEscape = choice
+        UserDefaults.standard.set(choice.rawValue, forKey: "plug.preferredEscape")
+    }
+
+    func openEscape(_ choice: PlugEscapeChoice? = nil) {
+        let selected = choice ?? preferredEscape
+        guard !escapeBusy else { return }
+        if selected != preferredEscape { setPreferredEscape(selected) }
+
+        escapeBusy = true
+        escapeError = ""
+        lastMessage = "Opening MDC via \(selected.title)…"
+        appendLog("[plug] mdc_open(\(selected.title))")
+
+        let raw = MDCEscapeProvider(rawValue: selected.rawValue) ?? .auto
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let ok = mdc_open(raw)
+            let err = mdc_last_error()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.escapeBusy = false
+                self.syncEscape()
+                if ok {
+                    self.escapeError = ""
+                    self.lastMessage = "MDC active via \(self.escapeProvider)"
+                    self.appendLog("[plug] MDC active via \(self.escapeProvider)")
+                    self.refreshBlacklistStatus()
+                } else {
+                    self.escapeError = err
+                    self.lastMessage = "MDC offline: \(err)"
+                    self.appendLog("[plug] MDC offline: \(err)")
+                }
+            }
+        }
+    }
+
+    func closeEscape() {
+        guard !escapeBusy else { return }
+        mdc_close()
+        syncEscape()
+        blacklistFiles = []
+        blacklistMessage = "Open MDC, then Check."
+        lastMessage = "MDC closed."
+        appendLog("[plug] MDC closed")
+    }
+
+    private func syncEscape() {
+        let s = mdc_status()
+        escapeActive = s.active
+        escapeProvider = s.providerName
+        faceTimeEscaped = s.faceTimeEscaped
+        tccEscaped = s.tccEscaped
+        kamuiEscaped = s.kamuiEscaped
+        kamuiReady = s.kamuiReady
+    }
+
+    func respring() {
+        mdc_respring()
+        appendLog("[plug] respring requested")
+    }
+
+    // MARK: Work runner
+
+    private func runWork(_ start: String, _ work: @escaping () -> [String], after: (() -> Void)? = nil) {
+        guard !busy else { return }
+        guard escapeActive else {
+            lastMessage = "MDC is not open. Enable MDC first."
+            appendLog("[plug] \(lastMessage)")
+            return
+        }
+        busy = true
+        lastMessage = start
+        appendLog("[plug] \(start)")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let lines = work()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.busy = false
+                for line in lines { self.appendLog(line) }
+                let failures = lines.filter {
+                    $0.localizedCaseInsensitiveContains("FAIL") ||
+                    $0.localizedCaseInsensitiveContains("error") ||
+                    $0.localizedCaseInsensitiveContains("no backup") ||
+                    $0.localizedCaseInsensitiveContains("UNSUPPORTED")
+                }.count
+                if failures > 0 {
+                    self.lastMessage = "\(failures) issue(s) — tap the log to inspect."
+                } else if let last = lines.last {
+                    self.lastMessage = last
+                } else {
+                    self.lastMessage = "No changes."
+                }
+                after?()
+            }
+        }
+    }
+
+    // MARK: SpringBoard visual tweaks
+
+    func applySpringboardTweaks(_ selections: [SpringboardTweak: Bool], respring: Bool) {
+        guard !selections.isEmpty else {
+            lastMessage = "No SpringBoard tweaks selected."
+            return
+        }
+        runWork("Applying SpringBoard tweaks…") { [weak self] in
+            guard let self else { return [] }
+            var lines = self.springboardTweaksSync(selections)
+            if respring {
+                mdc_respring()
+                lines.append("SB respring requested.")
+            }
+            return lines
+        }
+    }
+
+    private func springboardTweaksSync(_ selections: [SpringboardTweak: Bool]) -> [String] {
+        var lines: [String] = []
+        let garbage = Data("###".utf8)
+        let ordered = selections.keys.sorted { $0.order < $1.order }
+
+        for tweak in ordered {
+            let want = selections[tweak] ?? false
+            if !want {
+                let anyBackup = tweak.paths.contains { mdc_has_backup($0) }
+                if !anyBackup { continue }
+            }
+
+            if !tweak.isSupportedOnThisOS {
+                if !want {
+                    // Allow cleanup of an old experiment: restore any legacy
+                    // backup even though new writes are disabled.
+                    let backups = tweak.paths.filter { mdc_has_backup($0) }
+                    if !backups.isEmpty {
+                        var restored = 0
+                        for path in backups where mdc_restore_file(path) { restored += 1 }
+                        lines.append("SB \(tweak.title): restored \(restored)/\(backups.count) legacy backup(s)")
+                    }
+                    continue
+                }
+                let os = ProcessInfo.processInfo.operatingSystemVersion
+                lines.append("SB \(tweak.title): UNSUPPORTED on iOS \(os.majorVersion).\(os.minorVersion) — \(tweak.unsupportedNote)")
+                continue
+            }
+
+            var okCount = 0
+            var firstError = ""
+            for path in tweak.paths {
+                if want {
+                    var ok = mdc_overwrite_file(path, garbage, true)
+                    if !ok {
+                        ok = mdc_write_file(path, garbage, false)
+                    }
+                    if ok {
+                        okCount += 1
+                    } else if firstError.isEmpty {
+                        firstError = mdc_last_error()
+                    }
+                } else {
+                    let ok = mdc_restore_file(path)
+                    if ok {
+                        okCount += 1
+                    } else if firstError.isEmpty {
+                        firstError = mdc_last_error()
+                    }
+                }
+            }
+
+            let action = want ? "hidden" : "restored"
+            if okCount == tweak.paths.count {
+                lines.append("SB \(tweak.title): \(action) \(okCount)/\(tweak.paths.count)")
+            } else {
+                lines.append("SB \(tweak.title): FAIL \(okCount)/\(tweak.paths.count) \(action) — \(firstError)")
+            }
+        }
+        return lines
+    }
+
+    // MARK: SpringBoard preferences
+
+    func applySpringboardPrefs(_ selections: [SpringboardPref: Bool], respring: Bool) {
+        guard !selections.isEmpty else {
+            lastMessage = "No SpringBoard preferences selected."
+            return
+        }
+        runWork("Writing SpringBoard preferences…") { [weak self] in
+            guard let self else { return [] }
+            var lines = self.springboardPrefsSync(selections)
+            if respring {
+                mdc_respring()
+                lines.append("SB respring requested.")
+            }
+            return lines
+        }
+    }
+
+    private func springboardPrefsSync(_ selections: [SpringboardPref: Bool]) -> [String] {
+        var lines: [String] = []
+        for pref in SpringboardPref.allCases where selections[pref] != nil {
+            let enabled = selections[pref] ?? false
+            let ok = mdc_set_plist_key(springboardPrefsPath, pref.rawValue, enabled, true)
+            if ok {
+                lines.append("PREF \(pref.title): \(enabled ? "on" : "off")")
+            } else {
+                lines.append("PREF \(pref.title): FAIL — \(mdc_last_error())")
+            }
+        }
+        return lines
+    }
+
+    // MARK: MobileGestalt tweaks
+
+    func applyGestalt(_ selections: [GestaltTweak: Bool], respring: Bool) {
+        guard !selections.isEmpty else {
+            lastMessage = "No MobileGestalt tweaks selected."
+            return
+        }
+        runWork("Writing MobileGestalt CacheExtra…") { [weak self] in
+            guard let self else { return [] }
+            var lines = self.gestaltSync(selections)
+            if respring {
+                mdc_respring()
+                lines.append("Gestalt respring requested.")
+            }
+            return lines
+        }
+    }
+
+    /// Grants the MobileGestalt Caches directory using worse_query first and
+    /// hotd0g second. The grant handle is kept for the process lifetime.
+    private func ensureMobileGestaltAccess() -> String? {
+        if mgGrantHandle >= 0 { return mgGrantRoute }
+
+        let wq = fl_worse_query_grant(mgDirectory)
+        if wq >= 0 {
+            mgGrantHandle = wq
+            mgGrantRoute = "worse_query"
+            appendLog("[gestalt] grant via worse_query (handle \(wq))")
+            return mgGrantRoute
+        }
+        let wqStatus = fl_worse_query_status()
+
+        let hd = wq_hotdog_token(mgDirectory)
+        if hd >= 0 {
+            mgGrantHandle = hd
+            mgGrantRoute = "hotd0g"
+            appendLog("[gestalt] grant via hotd0g (handle \(hd))")
+            return mgGrantRoute
+        }
+        let hdStatus = wq_hotdog_status()
+        mgLastError = "worse_query: \(wqStatus) · hotd0g: \(hdStatus)"
+        appendLog("[gestalt] worse_query and hotd0g both refused: \(mgLastError)")
+        return nil
+    }
+
+    /// Direct plist edit under a worse_query / hotd0g grant. No MDC lease is
+    /// involved. Preserves the source plist format and verifies the read-back.
+    private func writeGestaltDirect(keyPath: String, value: Any?) -> Bool {
+        let url = URL(fileURLWithPath: mgPath)
+        do {
+            let old = try Data(contentsOf: url)
+            var format = PropertyListSerialization.PropertyListFormat.binary
+            guard let parsed = try PropertyListSerialization.propertyList(
+                from: old,
+                options: .mutableContainers,
+                format: &format
+            ) as? NSMutableDictionary else {
+                mgLastError = "MobileGestalt root is not a dictionary"
+                return false
+            }
+
+            let parts = keyPath.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+            guard let leaf = parts.last, !leaf.isEmpty else {
+                mgLastError = "empty MobileGestalt key path"
+                return false
+            }
+
+            var cursor = parsed
+            for segment in parts.dropLast() {
+                if let next = cursor[segment] as? NSMutableDictionary {
+                    cursor = next
+                } else if let existing = cursor[segment] as? NSDictionary {
+                    let copy = existing.mutableCopy() as? NSMutableDictionary ?? NSMutableDictionary()
+                    cursor[segment] = copy
+                    cursor = copy
+                } else if cursor[segment] == nil {
+                    let created = NSMutableDictionary()
+                    cursor[segment] = created
+                    cursor = created
+                } else {
+                    mgLastError = "\(segment) is not a dictionary in MobileGestalt"
+                    return false
+                }
+            }
+
+            if let value {
+                cursor[leaf] = value
+            } else {
+                cursor.removeObject(forKey: leaf)
+            }
+
+            let updated = try PropertyListSerialization.data(
+                fromPropertyList: parsed,
+                format: format,
+                options: 0
+            )
+            try? BackupStore.shared.saveOriginalIfNeeded(data: old, filename: "MobileGestalt.plist")
+            _ = try? BackupStore.shared.save(data: old, filename: "MobileGestalt.plist", label: "pre-write")
+
+            // Direct write through the granted directory. Read back and compare
+            // bytes before reporting success.
+            try updated.write(to: url)
+            let check = try Data(contentsOf: url)
+            guard check == updated else {
+                mgLastError = "MobileGestalt read-back bytes differ"
+                return false
+            }
+            return true
+        } catch {
+            mgLastError = error.localizedDescription
+            return false
+        }
+    }
+
+    private func gestaltSync(_ selections: [GestaltTweak: Bool]) -> [String] {
+        var lines: [String] = []
+        let directRoute = ensureMobileGestaltAccess()
+        let route = directRoute ?? (escapeActive ? "mdc (KAMUI fallback)" : nil)
+
+        for tweak in GestaltTweak.allCases where selections[tweak] != nil {
+            let enabled = selections[tweak] ?? false
+            var okCount = 0
+            var total = 0
+            var firstError = ""
+
+            guard let route else {
+                let why = mgLastError.isEmpty ? "no sandbox grant" : mgLastError
+                lines.append("GESTALT \(tweak.title): FAIL — no route (worse_query: \(why); MDC not open)")
+                continue
+            }
+
+            let actions: [(path: String, value: Any?)] = enabled
+                ? tweak.enableActions.map { (path: $0.path, value: Optional($0.value)) }
+                : tweak.disableActions
+            total = actions.count
+
+            for action in actions {
+                let ok: Bool
+                if directRoute != nil {
+                    ok = writeGestaltDirect(keyPath: action.path, value: action.value)
+                } else {
+                    ok = mdc_set_plist_key(mgPath, action.path, action.value, true)
+                }
+                if ok {
+                    okCount += 1
+                } else if firstError.isEmpty {
+                    firstError = directRoute != nil ? mgLastError : mdc_last_error()
+                }
+            }
+
+            if okCount == total {
+                lines.append("GESTALT \(tweak.title): \(enabled ? "on" : "off") via \(route)")
+            } else {
+                lines.append("GESTALT \(tweak.title): FAIL \(okCount)/\(total) — \(firstError)")
+            }
+        }
+        return lines
+    }
+
+    // MARK: Custom keys (unlimited options)
+
+    /// Writes or removes an arbitrary key in com.apple.springboard.plist or
+    /// .GlobalPreferences.plist through MDC. `value == nil` removes the key.
+    func applyCustomPreference(key: String, value: Any?, globalDomain: Bool, respring: Bool) {
+        let cleaned = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            lastMessage = "Enter a preference key name."
+            return
+        }
+        runWork("Writing custom \(globalDomain ? ".GlobalPreferences" : "com.apple.springboard") key…") { [weak self] in
+            guard let self else { return [] }
+            let path = globalDomain
+                ? "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
+                : self.springboardPrefsPath
+            var lines: [String] = []
+            let ok = mdc_set_plist_key(path, cleaned, value, true)
+            if ok {
+                let action = value == nil ? "removed" : "set"
+                lines.append("CUSTOM \(globalDomain ? "global" : "springboard").\(cleaned): \(action)")
+            } else {
+                lines.append("CUSTOM \(globalDomain ? "global" : "springboard").\(cleaned): FAIL — \(mdc_last_error())")
+            }
+            if ok && respring {
+                mdc_respring()
+                lines.append("Respring requested.")
+            }
+            return lines
+        }
+    }
+
+    /// Writes or removes an arbitrary CacheExtra key in MobileGestalt.
+    /// Accepts either `CacheExtra.Key` or a bare key name.
+    func applyCustomGestalt(key: String, value: Any?, respring: Bool) {
+        let raw = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else {
+            lastMessage = "Enter a MobileGestalt key name."
+            return
+        }
+        let keyPath = raw.hasPrefix("CacheExtra.") ? raw : "CacheExtra.\(raw)"
+        runWork("Writing custom MobileGestalt key…") { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            let directRoute = self.ensureMobileGestaltAccess()
+            let route = directRoute ?? (self.escapeActive ? "mdc (KAMUI fallback)" : nil)
+            guard let route else {
+                let why = self.mgLastError.isEmpty ? "no sandbox grant" : self.mgLastError
+                return ["GESTALT CUSTOM \(keyPath): FAIL — no route (\(why))"]
+            }
+            let ok: Bool
+            if directRoute != nil {
+                ok = self.writeGestaltDirect(keyPath: keyPath, value: value)
+            } else {
+                ok = mdc_set_plist_key(self.mgPath, keyPath, value, true)
+            }
+            if ok {
+                let action = value == nil ? "removed" : "set"
+                lines.append("GESTALT CUSTOM \(keyPath): \(action) via \(route)")
+            } else {
+                let err = directRoute != nil ? self.mgLastError : mdc_last_error()
+                lines.append("GESTALT CUSTOM \(keyPath): FAIL — \(err)")
+            }
+            if ok && respring {
+                mdc_respring()
+                lines.append("Respring requested.")
+            }
+            return lines
+        }
+    }
+
+    // MARK: Home combined apply
+
+    func applyHomeTweaks(springboard: [SpringboardTweak: Bool],
+                         prefs: [SpringboardPref: Bool],
+                         respring: Bool) {
+        runWork("Applying Home tweaks…") { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            if !springboard.isEmpty {
+                lines += self.springboardTweaksSync(springboard)
+            }
+            if !prefs.isEmpty {
+                lines += self.springboardPrefsSync(prefs)
+            }
+            if respring {
+                mdc_respring()
+                lines.append("Respring requested.")
+            }
+            return lines
+        }
+    }
+
+    // MARK: Explore presets
+
+    func applyPreset(_ preset: PlugPreset) {
+        runWork("Applying preset: \(preset.title)…") { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            if !preset.springboard.isEmpty {
+                lines += self.springboardTweaksSync(preset.springboard)
+            }
+            if !preset.prefs.isEmpty {
+                lines += self.springboardPrefsSync(preset.prefs)
+            }
+            if !preset.gestalt.isEmpty {
+                lines += self.gestaltSync(preset.gestalt)
+            }
+            if preset.clearBlacklists {
+                let rows = mdc_blacklist_clear()
+                for row in rows {
+                    let name = (row["name"] as? String) ?? "?"
+                    let ok = Self.boolValue(row["ok"])
+                    let status = (row["status"] as? String) ?? ""
+                    lines.append("BLACKLIST \(name): \(ok ? "ok" : "FAIL") — \(status)")
+                }
+            }
+            if preset.respring {
+                mdc_respring()
+                lines.append("Respring requested.")
+            }
+            return lines
+        } after: { [weak self] in
+            self?.refreshBlacklistStatus()
+        }
+    }
+
+    // MARK: Certificate blacklists
+
+    private func airliftWriteFiles(pairing: String, files: [(name: String, data: Data)]) throws {
+        let fm = FileManager.default
+        let stage = fm.temporaryDirectory.appendingPathComponent("plug-blacklist-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: stage) }
+        for file in files {
+            try file.data.write(to: stage.appendingPathComponent(file.name), options: .atomic)
+        }
+        try AirliftClient.shared.writeDirectory(
+            pairingPath: pairing,
+            sourceDir: stage.path,
+            targetDir: "/private/var/db/MobileIdentityData",
+            log: nil
+        )
+    }
+
+    private func airliftReadFile(pairing: String, path: String) -> Data? {
+        try? AirliftClient.shared.readFile(pairingPath: pairing, iosPath: path, log: nil)
+    }
+
+    func refreshBlacklistStatus() {
+        guard !blacklistBusy else { return }
+        blacklistBusy = true
+        let pairing = pairingPathIfPresent()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let rows = mdc_blacklist_status()
+            var files = Self.parseBlacklistRows(rows)
+            // If MDC/hotd0g cannot stat the path but AirLift is paired, probe
+            // existence through the AirTraffic read channel.
+            if let pairing {
+                for (index, file) in files.enumerated() where !file.exists {
+                    if let data = self?.airliftReadFile(pairing: pairing, path: file.path) {
+                        files[index] = PlugBlacklistFile(
+                            name: file.name, path: file.path, exists: true,
+                            empty: data.isEmpty || data.range(of: Data("<dict/>".utf8)) != nil,
+                            backup: file.backup, size: data.count,
+                            detail: "read via AirLift"
+                        )
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.blacklistBusy = false
+                self.airliftPaired = pairing != nil
+                self.blacklistFiles = files
+                if let note = self.airliftBlacklistNote, !note.isEmpty {
+                    self.blacklistMessage = note
+                } else if !self.canEditBlacklists {
+                    self.blacklistMessage = "Open MDC or pair AirLift, then Check."
+                } else if files.isEmpty {
+                    self.blacklistMessage = "No MobileIdentityData rows."
+                } else {
+                    let present = files.filter { $0.exists }.count
+                    let missing = files.filter { !$0.exists && $0.detail.localizedCaseInsensitiveContains("not present") }.count
+                    let blocked = files.count - present - missing
+                    var parts = ["\(present)/\(files.count) present"]
+                    if missing > 0 { parts.append("\(missing) absent") }
+                    if blocked > 0 { parts.append("\(blocked) no access") }
+                    self.blacklistMessage = parts.joined(separator: " · ")
+                }
+            }
+        }
+    }
+
+    func clearBlacklists() {
+        let pairing = pairingPathIfPresent()
+        guard escapeActive || pairing != nil else {
+            blacklistMessage = "MDC is not open and no AirLift pairing file is present."
+            lastMessage = "Open MDC or pair AirLift first."
+            return
+        }
+        guard !blacklistBusy else { return }
+        blacklistBusy = true
+        blacklistMessage = "Clearing certificate blacklists…"
+        airliftBlacklistNote = nil
+        appendLog("[plug] clear certificate blacklists")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var resultRows = mdc_blacklist_clear()
+            var lines = Self.blacklistLines(resultRows)
+
+            var failedNames = Set<String>()
+            for row in resultRows {
+                if !Self.boolValue(row["ok"]), let name = row["name"] as? String { failedNames.insert(name) }
+            }
+            if let pairing, !failedNames.isEmpty {
+                let files = Self.blacklistPaths.filter { failedNames.contains($0.name) }.map {
+                    (name: $0.name, data: Self.blankBlacklistPlist)
+                }
+                do {
+                    try self?.airliftWriteFiles(pairing: pairing, files: files)
+                    let names = files.map { $0.name }.joined(separator: ", ")
+                    lines.append("BLACKLIST AirLift: ok — created/wrote \(files.count) file(s): \(names)")
+                    resultRows = resultRows.map { row in
+                        let name = (row["name"] as? String) ?? ""
+                        guard failedNames.contains(name) else { return row }
+                        var copy = row
+                        copy["ok"] = true
+                        copy["status"] = "created/written via AirLift"
+                        copy["via"] = "airlift"
+                        return copy
+                    }
+                    failedNames.removeAll()
+                } catch {
+                    lines.append("BLACKLIST AirLift: FAIL — \(error.localizedDescription)")
+                }
+            }
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.blacklistBusy = false
+                for line in lines { self.appendLog(line) }
+                let okCount = resultRows.filter { Self.boolValue($0["ok"]) }.count
+                let allOK = failedNames.isEmpty && okCount > 0
+                if allOK, let pairing {
+                    let usedAirLift = resultRows.contains { ($0["via"] as? String) == "airlift" }
+                    if usedAirLift {
+                        self.airliftPaired = true
+                        self.airliftBlacklistNote = "Cleared/written via AirLift — \(okCount)/\(resultRows.count) OK (pairing \((pairing as NSString).lastPathComponent))."
+                        let previousFiles = self.blacklistFiles
+                        self.blacklistFiles = Self.blacklistPaths.map { item in
+                            let hadBackup = previousFiles.first(where: { $0.path == item.path })?.backup ?? false
+                            return PlugBlacklistFile(name: item.name, path: item.path, exists: true, empty: true,
+                                                     backup: hadBackup, size: Self.blankBlacklistPlist.count,
+                                                     detail: "written via AirLift")
+                        }
+                    }
+                }
+                self.blacklistMessage = allOK
+                    ? (self.airliftBlacklistNote ?? "Certificate blacklists cleared.")
+                    : "\(failedNames.count) failure(s) — see log"
+                self.lastMessage = self.blacklistMessage
+                if !allOK { self.refreshBlacklistStatus() }
+            }
+        }
+    }
+
+    func restoreBlacklists() {
+        let pairing = pairingPathIfPresent()
+        guard escapeActive || pairing != nil else {
+            blacklistMessage = "MDC is not open and no AirLift pairing file is present."
+            lastMessage = "Open MDC or pair AirLift first."
+            return
+        }
+        guard !blacklistBusy else { return }
+        blacklistBusy = true
+        blacklistMessage = "Restoring certificate blacklists…"
+        airliftBlacklistNote = nil
+        appendLog("[plug] restore certificate blacklists")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var resultRows = mdc_blacklist_restore()
+            var lines = Self.blacklistLines(resultRows)
+
+            var failedPaths = Set<String>()
+            for row in resultRows {
+                if !Self.boolValue(row["ok"]), let path = row["path"] as? String { failedPaths.insert(path) }
+            }
+            if let pairing, !failedPaths.isEmpty {
+                var files: [(name: String, data: Data)] = []
+                for path in failedPaths {
+                    guard let bak = mdc_backup_path(path),
+                          let data = try? Data(contentsOf: URL(fileURLWithPath: bak)) else { continue }
+                    files.append((name: (path as NSString).lastPathComponent, data: data))
+                }
+                if !files.isEmpty {
+                    do {
+                        try self?.airliftWriteFiles(pairing: pairing, files: files)
+                        let names = files.map { $0.name }
+                        lines.append("BLACKLIST AirLift restore: ok — \(files.count) file(s): \(names.joined(separator: ", "))")
+                        let restoredPaths = failedPaths.filter { names.contains(($0 as NSString).lastPathComponent) }
+                        failedPaths.subtract(restoredPaths)
+                        resultRows = resultRows.map { row in
+                            let path = (row["path"] as? String) ?? ""
+                            let name = (path as NSString).lastPathComponent
+                            guard names.contains(name) else { return row }
+                            var copy = row
+                            copy["ok"] = true
+                            copy["status"] = "restored via AirLift"
+                            copy["via"] = "airlift"
+                            return copy
+                        }
+                    } catch {
+                        lines.append("BLACKLIST AirLift restore: FAIL — \(error.localizedDescription)")
+                    }
+                }
+            }
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.blacklistBusy = false
+                for line in lines { self.appendLog(line) }
+                let okCount = resultRows.filter { Self.boolValue($0["ok"]) }.count
+                let allOK = failedPaths.isEmpty && okCount > 0
+                self.blacklistMessage = allOK
+                    ? "Restored \(okCount) backup(s)."
+                    : "\(failedPaths.count) restore failure(s) — see log"
+                self.lastMessage = self.blacklistMessage
+                self.refreshBlacklistStatus()
+            }
+        }
+    }
+
+    private static func blacklistLines(_ rows: [[String: Any]]) -> [String] {
+        rows.map { row in
+            let name = (row["name"] as? String) ?? "?"
+            let ok = boolValue(row["ok"])
+            let status = (row["status"] as? String) ?? ""
+            return "BLACKLIST \(name): \(ok ? "ok" : "FAIL") — \(status)"
+        }
+    }
+
+    private static func boolValue(_ value: Any?) -> Bool {
+        if let b = value as? Bool { return b }
+        if let n = value as? NSNumber { return n.boolValue }
+        return false
+    }
+
+    private static func parseBlacklistRows(_ rows: [[String: Any]]) -> [PlugBlacklistFile] {
+        rows.compactMap { row in
+            guard let name = row["name"] as? String, let path = row["path"] as? String else { return nil }
+            return PlugBlacklistFile(
+                name: name,
+                path: path,
+                exists: boolValue(row["exists"]),
+                empty: boolValue(row["empty"]),
+                backup: boolValue(row["backup"]),
+                size: (row["size"] as? NSNumber)?.intValue ?? 0,
+                detail: (row["detail"] as? String) ?? ""
+            )
+        }
+    }
+}

@@ -1,0 +1,82 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build unsigned Plug IPA
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          xcodegen --version
+
+      - name: Fetch pinned AirliftFFI
+        run: |
+          set -euo pipefail
+          ./scripts/fetch_airlift.sh
+          ls -lh vendor/AirliftFFI/ios-arm64/libairlift_ffi.a vendor/AirliftFFI/ios-arm64/Headers/airlift.h
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild -project Plug.xcodeproj -scheme Plug -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/Plug.app"
+          test -d "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          codesign --force --sign - --entitlements Sources/Plug.entitlements Payload/Plug.app
+          zip -qry Plug-unsigned.ipa Payload
+          unzip -l Plug-unsigned.ipa | head -14
+          test -n "$(unzip -Z1 Plug-unsigned.ipa | grep '^Payload/Plug.app/Plug$')"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plug-unsigned-ipa
+          path: Plug-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-${{ github.run_number }}
+          name: Plug unsigned IPA (build ${{ github.run_number }})
+          body: |
+            Plug — a Cowabunga/Cluckabunga-style MDC tweak app for iOS 27, rewired from KFD27's libmdc.
+            Built from ${{ github.sha }}. Signed ad-hoc with the app-group entitlement KAMUI needs.
+          files: Plug-unsigned.ipa
+          prerelease: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plug-build-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
