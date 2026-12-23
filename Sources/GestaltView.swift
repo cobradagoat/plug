@@ -18,7 +18,7 @@ struct GestaltView: View {
 
                     InfoButton(
                         title: "MobileGestalt",
-                        message: "Edits CacheExtra keys in com.apple.MobileGestalt.plist through mdc_set_plist_key. Each key change is backed up and needs a respring to take effect."
+                        message: "Edits CacheExtra keys in com.apple.MobileGestalt.plist through the active escape lease. Each key change is backed up and needs a respring to take effect."
                     )
                 }
 
@@ -27,7 +27,7 @@ struct GestaltView: View {
             } header: {
                 Label("Apply", systemImage: "slider.horizontal.3")
             } footer: {
-                Text("Access order: worse_query App Group grant → hotd0g grant → MDC/KAMUI fallback. Direct writes go to /private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist, are backed up under Documents/PlugBackups, and are read back byte-for-byte.")
+                Text("Access order: worse_query App Group grant → hotd0g grant → KAMUI escape fallback. Direct writes go to /private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist, are backed up under Documents/PlugBackups, and are read back byte-for-byte.")
             }
 
             Section {

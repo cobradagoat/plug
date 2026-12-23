@@ -14,7 +14,7 @@ struct EscapeSheet: View {
             }
             .listStyle(.insetGrouped)
             .plugScreenBackground()
-            .navigationTitle("MDC Escape")
+            .navigationTitle("Escape")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -40,7 +40,7 @@ struct EscapeSheet: View {
             HStack(spacing: 10) {
                 PlugStatusDot(on: model.escapeActive)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.escapeActive ? "MDC active" : (model.escapeBusy ? "Opening…" : "MDC offline"))
+                    Text(model.escapeActive ? "Escape active" : (model.escapeBusy ? "Opening…" : "Escape offline"))
                         .font(.subheadline.weight(.medium))
                     Text(model.escapeActive ? "provider: \(model.escapeProvider)" : "no escape lease")
                         .font(.caption.monospaced())
@@ -62,7 +62,7 @@ struct EscapeSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
-            Text("MDC Status")
+            Text("Escape Status")
         }
     }
 
@@ -141,12 +141,12 @@ struct EscapeSheet: View {
             if model.escapeBusy {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Opening MDC…")
+                    Text("Opening escape…")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Button(model.escapeActive ? "Reopen MDC" : "Open MDC") {
+                Button(model.escapeActive ? "Reopen Escape" : "Open Escape") {
                     model.openEscape(model.preferredEscape)
                 }
                 .buttonStyle(.borderedProminent)

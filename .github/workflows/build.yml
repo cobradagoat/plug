@@ -64,7 +64,7 @@ jobs:
           tag_name: ci-${{ github.run_number }}
           name: Plug unsigned IPA (build ${{ github.run_number }})
           body: |
-            Plug — a Cowabunga/Cluckabunga-style MDC tweak app for iOS 27, rewired from KFD27's libmdc.
+            Plug — a native iOS 27 tweak toolbox with version-gated sandbox escapes.
             Built from ${{ github.sha }}. Signed ad-hoc with the app-group entitlement KAMUI needs.
           files: Plug-unsigned.ipa
           prerelease: true

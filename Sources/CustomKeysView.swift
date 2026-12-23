@@ -101,7 +101,7 @@ struct CustomKeysView: View {
         } header: {
             Text("SpringBoard / GlobalPreferences")
         } footer: {
-            Text("Writes an arbitrary key through mdc_set_plist_key into the mobile Library preference domain. Use Remove to delete a key. Domain defaults follow the active MDC lease.")
+            Text("Writes an arbitrary key into the mobile Library preference domain through the active escape lease. Use Remove to delete a key.")
         }
     }
 
@@ -162,7 +162,7 @@ struct CustomKeysView: View {
         } header: {
             Text("MobileGestalt CacheExtra")
         } footer: {
-            Text("Writes or removes any CacheExtra key using the worse_query/hotd0g MobileGestalt grant or MDC fallback. Key names are plain plist keys; common known presets live under MobileGestalt.")
+            Text("Writes or removes any CacheExtra key using the worse_query/hotd0g MobileGestalt grant or the escape fallback. Key names are plain plist keys; common known presets live under MobileGestalt.")
         }
     }
 

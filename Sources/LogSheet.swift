@@ -51,7 +51,7 @@ struct LogSheet: View {
                 }
             }
             .background(Plug.group.ignoresSafeArea())
-            .navigationTitle("MDC Log")
+            .navigationTitle("Log")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Clear") {

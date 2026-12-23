@@ -40,14 +40,14 @@ struct BlacklistView: View {
                 .padding(.vertical, 2)
                 .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
             } header: {
-                Label("Whitelist / MDC Preset", systemImage: "xmark.seal.fill")
+                Label("Whitelist Preset", systemImage: "xmark.seal.fill")
             } footer: {
-                Text("Writes the three MobileIdentityData plists as empty XML plists. Existing files get a local backup and (when possible) a fixed-size page overwrite; missing files are created. MDC/KAMUI, hotd0g and AirLift are all tried, so absent files no longer block the preset.")
+                Text("Writes the three MobileIdentityData plists as empty XML plists. Existing files get a local backup and (when possible) a fixed-size page overwrite; missing files are created. KAMUI, hotd0g and AirLift are all tried, so absent files no longer block the preset.")
             }
 
             Section {
                 if model.blacklistFiles.isEmpty {
-                    Text("Open MDC or pair AirLift, then tap Check.")
+                    Text("Open the escape lease or pair AirLift, then tap Check.")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.secondary)
                 } else {

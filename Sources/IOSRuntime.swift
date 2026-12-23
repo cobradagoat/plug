@@ -254,25 +254,6 @@ enum IOSRuntime {
         }
     }
 
-    // MARK: - Kernel primitive version windows
-
-    static var kernelLayoutSupport: SupportLevel {
-        version.atLeast(27, 1) ? .patched("Fixed in iOS 27.1") : .available
-    }
-
-    static var fscompSupport: SupportLevel {
-        version.atLeast(27, 2) ? .patched("Fixed in iOS 27.2") : .available
-    }
-
-    static var lograceSupport: SupportLevel {
-        version.atLeast(27, 2) ? .patched("Fixed in iOS 27.2") : .available
-    }
-
-    static var aveSupport: SupportLevel {
-        if version.build.lowercased() == "24a5380h" { return .available }
-        return .patched("Only live on iOS 27.0 beta 3 (24A5380h); fixed in later builds")
-    }
-
     static var blockedMechanismSummary: [RuntimeMechanism] {
         RuntimeMechanism.allCases.filter { !$0.support.isAvailable }
     }

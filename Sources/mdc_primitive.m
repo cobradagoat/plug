@@ -64,7 +64,7 @@ static void mdc_append_log(NSString *line) {
     static NSString *path;
     dispatch_once(&once, ^{
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-        path = [docs stringByAppendingPathComponent:@"mdc.log"];
+        path = [docs stringByAppendingPathComponent:@"escape.log"];
     });
     if (!path.length) return;
     NSData *data = [[line stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
@@ -91,7 +91,7 @@ static void mdc_log(NSString *fmt, ...) {
     NSString *line = [[NSString alloc] initWithFormat:fmt arguments:ap];
     va_end(ap);
     if (!line) return;
-    NSLog(@"[mdc] %@", line);
+    NSLog(@"[escape] %@", line);
     mdc_append_log(line);
     if (g_logHandler) g_logHandler(line);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -385,7 +385,7 @@ BOOL mdc_open(MDCEscapeProvider provider) {
             return NO;
         }
 
-        mdc_log(@"mdc_open OK provider=%@ active=%@", g_status.providerName, g_lastError);
+        mdc_log(@"escape open OK provider=%@ active=%@", g_status.providerName, g_lastError);
         g_status.lastDetail = [NSString stringWithFormat:@"open via %@", g_status.providerName];
         return YES;
     } @finally {
@@ -407,7 +407,7 @@ void mdc_close(void) {
     g_status.kamuiEscaped = NO;
     g_status.lastDetail = @"closed";
     mdc_clear_error_locked();
-    mdc_log(@"mdc_close");
+    mdc_log(@"escape close");
     [g_lock unlock];
 }
 
@@ -426,11 +426,11 @@ static NSError *mdc_posix_error(NSString *what, int code) {
 /// then KAMUI's per-directory sandbox extension, then a direct fallback.
 static BOOL mdc_perform_with_access(NSString *path, MDCOpBlock op) {
     if (!g_status.active) {
-        mdc_set_error_locked(@"mdc: escape not open; call mdc_open first");
+        mdc_set_error_locked(@"escape: not open; enable the escape lease first");
         return NO;
     }
     if (!path.length || ![path isAbsolutePath]) {
-        mdc_set_error_locked(@"mdc: target must be an absolute path");
+        mdc_set_error_locked(@"escape: target must be an absolute path");
         return NO;
     }
 
@@ -481,7 +481,7 @@ static BOOL mdc_perform_with_access(NSString *path, MDCOpBlock op) {
         if (!bestErr) bestErr = err;
     }
 
-    mdc_set_error_locked(bestErr.localizedDescription ?: @"mdc: operation failed");
+    mdc_set_error_locked(bestErr.localizedDescription ?: @"escape: operation failed");
     return NO;
 }
 
@@ -726,7 +726,7 @@ BOOL mdc_write_file(NSString *path, NSData *data, BOOL backupExisting) {
 BOOL mdc_pull_file(NSString *path, NSString *localPath) {
     if (!localPath.length) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc_pull_file: empty local path");
+        mdc_set_error_locked(@"pull file: empty local path");
         [g_lock unlock];
         return NO;
     }
@@ -740,12 +740,12 @@ BOOL mdc_pull_file(NSString *path, NSString *localPath) {
                                                    withIntermediateDirectories:YES
                                                                     attributes:nil
                                                                          error:&err]) {
-        mdc_set_error_locked(err.localizedDescription ?: @"mdc_pull_file: cannot create local directory");
+        mdc_set_error_locked(err.localizedDescription ?: @"pull file: cannot create local directory");
         [g_lock unlock];
         return NO;
     }
     BOOL ok = [data writeToFile:localPath options:NSDataWritingAtomic error:&err];
-    if (!ok) mdc_set_error_locked(err.localizedDescription ?: @"mdc_pull_file: local write failed");
+    if (!ok) mdc_set_error_locked(err.localizedDescription ?: @"pull file: local write failed");
     else mdc_log(@"pull %@ -> %@ (%lu bytes)", path, localPath, (unsigned long)data.length);
     [g_lock unlock];
     return ok;
@@ -754,7 +754,7 @@ BOOL mdc_pull_file(NSString *path, NSString *localPath) {
 BOOL mdc_push_file(NSString *localPath, NSString *targetPath, BOOL backupExisting) {
     if (!localPath.length) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc_push_file: empty local path");
+        mdc_set_error_locked(@"push file: empty local path");
         [g_lock unlock];
         return NO;
     }
@@ -762,7 +762,7 @@ BOOL mdc_push_file(NSString *localPath, NSString *targetPath, BOOL backupExistin
     NSData *data = [NSData dataWithContentsOfFile:localPath options:0 error:&err];
     if (!data) {
         [g_lock lock];
-        mdc_set_error_locked(err.localizedDescription ?: @"mdc_push_file: cannot read local file");
+        mdc_set_error_locked(err.localizedDescription ?: @"push file: cannot read local file");
         [g_lock unlock];
         return NO;
     }
@@ -774,7 +774,7 @@ BOOL mdc_push_file(NSString *localPath, NSString *targetPath, BOOL backupExistin
         return YES;
     }
     NSString *overwriteError = mdc_last_error();
-    mdc_log(@"MDC page overwrite refused (%@) — falling back to resize write", overwriteError);
+    mdc_log(@"Page overwrite refused (%@) — falling back to resize write", overwriteError);
     return mdc_write_file(targetPath, data, backupExisting);
 }
 
@@ -782,13 +782,13 @@ BOOL mdc_patch_file(NSString *path, uint64_t offset, NSData *bytes) {
     mdc_ensure_init();
     if (!bytes.length) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc_patch_file: empty patch");
+        mdc_set_error_locked(@"patch file: empty patch");
         [g_lock unlock];
         return NO;
     }
     if (offset > kMDCMaxReadBytes || bytes.length > kMDCMaxReadBytes) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc_patch_file: patch is outside the 64 MB cap");
+        mdc_set_error_locked(@"patch file: patch is outside the 64 MB cap");
         [g_lock unlock];
         return NO;
     }
@@ -816,7 +816,7 @@ BOOL mdc_patch_file(NSString *path, uint64_t offset, NSData *bytes) {
             if (error) {
                 *error = [NSError errorWithDomain:MDCErrorDomain
                                              code:EOVERFLOW
-                                         userInfo:@{ NSLocalizedDescriptionKey: @"mdc_patch_file: offset overflow" }];
+                                         userInfo:@{ NSLocalizedDescriptionKey: @"patch file: offset overflow" }];
             }
             return NO;
         }
@@ -885,7 +885,7 @@ static BOOL mdc_overwrite_by_replace(NSString *path, uint64_t offset, NSData *da
                                          code:EFBIG
                                      userInfo:@{ NSLocalizedDescriptionKey:
                                          [NSString stringWithFormat:
-                                          @"MDC overwrite cannot grow %@ (file %llu bytes, need offset %llu + %lu)",
+                                          @"Overwrite cannot grow %@ (file %llu bytes, need offset %llu + %lu)",
                                           path, (unsigned long long)targetSize,
                                           (unsigned long long)offset, (unsigned long)data.length] }];
         }
@@ -912,7 +912,7 @@ static BOOL mdc_overwrite_by_replace(NSString *path, uint64_t offset, NSData *da
     static unsigned long long sequence = 0;
     sequence++;
     NSString *tmp = [dir stringByAppendingPathComponent:
-                     [NSString stringWithFormat:@".kfd27mdc.%d.%llu.tmp", getpid(), sequence]];
+                     [NSString stringWithFormat:@".plug_escape.%d.%llu.tmp", getpid(), sequence]];
 
     int fd = open(tmp.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0) {
@@ -948,7 +948,7 @@ static BOOL mdc_overwrite_by_replace(NSString *path, uint64_t offset, NSData *da
             *error = [NSError errorWithDomain:MDCErrorDomain
                                          code:EIO
                                      userInfo:@{ NSLocalizedDescriptionKey:
-                                         [NSString stringWithFormat:@"MDC replace of %@ failed read-back verification", path] }];
+                                         [NSString stringWithFormat:@"Replace of %@ failed read-back verification", path] }];
         }
         return NO;
     }
@@ -960,7 +960,7 @@ BOOL mdc_overwrite_range(NSString *path, uint64_t offset, NSData *data, BOOL bac
     mdc_ensure_init();
     if (!data.length) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc overwrite: empty data");
+        mdc_set_error_locked(@"overwrite: empty data");
         [g_lock unlock];
         return NO;
     }
@@ -968,7 +968,7 @@ BOOL mdc_overwrite_range(NSString *path, uint64_t offset, NSData *data, BOOL bac
         offset + (uint64_t)data.length < offset ||
         offset + (uint64_t)data.length > (uint64_t)INT64_MAX) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc overwrite: range overflows off_t");
+        mdc_set_error_locked(@"overwrite: range overflows off_t");
         [g_lock unlock];
         return NO;
     }
@@ -1020,7 +1020,7 @@ BOOL mdc_overwrite_range(NSString *path, uint64_t offset, NSData *data, BOOL bac
                                              code:EFBIG
                                          userInfo:@{ NSLocalizedDescriptionKey:
                                              [NSString stringWithFormat:
-                                              @"MDC overwrite cannot grow %@ (file %llu bytes, need offset %llu + %lu)",
+                                              @"Overwrite cannot grow %@ (file %llu bytes, need offset %llu + %lu)",
                                               path, (unsigned long long)targetSize,
                                               (unsigned long long)offset, (unsigned long)total] }];
             }
@@ -1093,7 +1093,7 @@ BOOL mdc_overwrite_range(NSString *path, uint64_t offset, NSData *data, BOOL bac
                                                  code:EIO
                                              userInfo:@{ NSLocalizedDescriptionKey:
                                                  [NSString stringWithFormat:
-                                                  @"MDC overwrite of %@ failed at 0x%llx after %d attempts; range rolled back",
+                                                  @"Overwrite of %@ failed at 0x%llx after %d attempts; range rolled back",
                                                   path, (unsigned long long)(offset + done),
                                                   MDC_OVERWRITE_CHUNK_RETRIES] }];
                 }
@@ -1112,7 +1112,7 @@ BOOL mdc_overwrite_range(NSString *path, uint64_t offset, NSData *data, BOOL bac
 
     if (ok) {
         g_lastOverwrite = summary ?: @"";
-        mdc_log(@"mdc overwrite %@ @0x%llx (%lu bytes) · %@ · via %@",
+        mdc_log(@"escape overwrite %@ @0x%llx (%lu bytes) · %@ · via %@",
                 path, (unsigned long long)offset, (unsigned long)total,
                 g_lastOverwrite, g_lastVia);
     }
@@ -1242,7 +1242,7 @@ BOOL mdc_set_plist_key(NSString *path, NSString *keyPath, id value, BOOL backupE
     mdc_ensure_init();
     if (!keyPath.length) {
         [g_lock lock];
-        mdc_set_error_locked(@"mdc_set_plist_key: empty key path");
+        mdc_set_error_locked(@"Set plist key: empty key path");
         [g_lock unlock];
         return NO;
     }
@@ -1269,7 +1269,7 @@ BOOL mdc_set_plist_key(NSString *path, NSString *keyPath, id value, BOOL backupE
                 *error = parseErr ?: [NSError errorWithDomain:MDCErrorDomain
                                                           code:EINVAL
                                                       userInfo:@{ NSLocalizedDescriptionKey:
-                                                          @"mdc_set_plist_key: root is not a dictionary" }];
+                                                          @"Set plist key: root is not a dictionary" }];
             }
             return NO;
         }
@@ -1289,7 +1289,7 @@ BOOL mdc_set_plist_key(NSString *path, NSString *keyPath, id value, BOOL backupE
                     *error = [NSError errorWithDomain:MDCErrorDomain
                                                  code:EINVAL
                                              userInfo:@{ NSLocalizedDescriptionKey:
-                                                 [NSString stringWithFormat:@"mdc_set_plist_key: %@ is not a dictionary", segment] }];
+                                                 [NSString stringWithFormat:@"Set plist key: %@ is not a dictionary", segment] }];
                 }
                 return NO;
             }
@@ -1472,13 +1472,13 @@ NSArray<NSDictionary<NSString *, id> *> *mdc_blacklist_status(void) {
                 [rows addObject:@{
                     @"path": path, @"name": name,
                     @"exists": @YES, @"empty": @(mdc_plist_is_empty_dictionary(hd)), @"backup": @(mdc_has_backup(path)),
-                    @"size": @(hd.length), @"detail": @"read via hotd0g (MDC closed)",
+                    @"size": @(hd.length), @"detail": @"read via hotd0g (escape closed)",
                 }];
             } else {
                 [rows addObject:@{
                     @"path": path, @"name": name,
                     @"exists": @NO, @"empty": @NO, @"backup": @(mdc_has_backup(path)), @"size": @0,
-                    @"detail": @"MDC is not open; hotd0g could not read it",
+                    @"detail": @"Escape is not open; hotd0g could not read it",
                 }];
             }
             (void)err;

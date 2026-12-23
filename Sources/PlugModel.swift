@@ -482,7 +482,7 @@ final class PlugModel: ObservableObject {
 
     // Work state
     @Published private(set) var busy = false
-    @Published private(set) var lastMessage = "MDC is idle."
+    @Published private(set) var lastMessage = "Toolbox is idle."
     @Published private(set) var log: [PlugLogLine] = []
 
     // Sheets
@@ -492,7 +492,7 @@ final class PlugModel: ObservableObject {
 
     // Blacklists
     @Published private(set) var blacklistFiles: [PlugBlacklistFile] = []
-    @Published private(set) var blacklistMessage = "Open MDC, then Check."
+    @Published private(set) var blacklistMessage = "Open the escape lease, then Check."
     @Published private(set) var blacklistBusy = false
     @Published private(set) var airliftPaired = false
     private var airliftBlacklistNote: String?
@@ -532,7 +532,7 @@ final class PlugModel: ObservableObject {
         observers.append(center.addObserver(forName: Notification.Name("MDC27LogNotification"),
                                             object: nil, queue: .main) { [weak self] note in
             if let line = note.userInfo?["line"] as? String {
-                self?.appendLog("[mdc] \(line)")
+                self?.appendLog("[escape] \(line)")
             }
         })
         let saved = UserDefaults.standard.integer(forKey: "plug.preferredEscape")
@@ -598,8 +598,8 @@ final class PlugModel: ObservableObject {
 
         escapeBusy = true
         escapeError = ""
-        lastMessage = "Opening MDC via \(selected.title) on \(IOSRuntime.versionLabel)…"
-        appendLog("[plug] mdc_open(\(selected.title)) · \(IOSRuntime.versionBuildLabel)")
+        lastMessage = "Opening escape via \(selected.title) on \(IOSRuntime.versionLabel)…"
+        appendLog("[plug] escape_open(\(selected.title)) · \(IOSRuntime.versionBuildLabel)")
 
         let raw = MDCEscapeProvider(rawValue: selected.rawValue) ?? .auto
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -611,13 +611,13 @@ final class PlugModel: ObservableObject {
                 self.syncEscape()
                 if ok {
                     self.escapeError = ""
-                    self.lastMessage = "MDC active via \(self.escapeProvider)"
-                    self.appendLog("[plug] MDC active via \(self.escapeProvider)")
+                    self.lastMessage = "Escape active via \(self.escapeProvider)"
+                    self.appendLog("[plug] Escape active via \(self.escapeProvider)")
                     self.refreshBlacklistStatus()
                 } else {
                     self.escapeError = err
-                    self.lastMessage = "MDC offline: \(err)"
-                    self.appendLog("[plug] MDC offline: \(err)")
+                    self.lastMessage = "Escape offline: \(err)"
+                    self.appendLog("[plug] Escape offline: \(err)")
                 }
             }
         }
@@ -628,9 +628,9 @@ final class PlugModel: ObservableObject {
         mdc_close()
         syncEscape()
         blacklistFiles = []
-        blacklistMessage = "Open MDC, then Check."
-        lastMessage = "MDC closed."
-        appendLog("[plug] MDC closed")
+        blacklistMessage = "Open the escape lease, then Check."
+        lastMessage = "Escape closed."
+        appendLog("[plug] Escape closed")
     }
 
     private func syncEscape() {
@@ -653,7 +653,7 @@ final class PlugModel: ObservableObject {
     private func runWork(_ start: String, _ work: @escaping () -> [String], after: (() -> Void)? = nil) {
         guard !busy else { return }
         guard escapeActive else {
-            lastMessage = "MDC is not open. Enable MDC first."
+            lastMessage = "The escape lease is not open. Enable it first."
             appendLog("[plug] \(lastMessage)")
             return
         }
@@ -926,7 +926,7 @@ final class PlugModel: ObservableObject {
     private func gestaltSync(_ selections: [GestaltTweak: Bool]) -> [String] {
         var lines: [String] = []
         let directRoute = ensureMobileGestaltAccess()
-        let route = directRoute ?? (escapeActive ? "mdc (KAMUI fallback)" : nil)
+        let route = directRoute ?? (escapeActive ? "escape (KAMUI fallback)" : nil)
 
         for tweak in GestaltTweak.allCases where selections[tweak] != nil {
             let enabled = selections[tweak] ?? false
@@ -936,7 +936,7 @@ final class PlugModel: ObservableObject {
 
             guard let route else {
                 let why = mgLastError.isEmpty ? "no sandbox grant" : mgLastError
-                lines.append("GESTALT \(tweak.title): FAIL — no route (worse_query: \(why); MDC not open)")
+                lines.append("GESTALT \(tweak.title): FAIL — no route (worse_query: \(why); escape not open)")
                 continue
             }
 
@@ -971,7 +971,7 @@ final class PlugModel: ObservableObject {
     // MARK: Custom keys (unlimited options)
 
     /// Writes or removes an arbitrary key in com.apple.springboard.plist or
-    /// .GlobalPreferences.plist through MDC. `value == nil` removes the key.
+    /// .GlobalPreferences.plist through the active escape lease. `value == nil` removes the key.
     func applyCustomPreference(key: String, value: Any?, globalDomain: Bool, respring: Bool) {
         let cleaned = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
@@ -1012,7 +1012,7 @@ final class PlugModel: ObservableObject {
             guard let self else { return [] }
             var lines: [String] = []
             let directRoute = self.ensureMobileGestaltAccess()
-            let route = directRoute ?? (self.escapeActive ? "mdc (KAMUI fallback)" : nil)
+            let route = directRoute ?? (self.escapeActive ? "escape (KAMUI fallback)" : nil)
             guard let route else {
                 let why = self.mgLastError.isEmpty ? "no sandbox grant" : self.mgLastError
                 return ["GESTALT CUSTOM \(keyPath): FAIL — no route (\(why))"]
@@ -1145,7 +1145,7 @@ final class PlugModel: ObservableObject {
                 if let note = self.airliftBlacklistNote, !note.isEmpty {
                     self.blacklistMessage = note
                 } else if !self.canEditBlacklists {
-                    self.blacklistMessage = "Open MDC or pair AirLift, then Check."
+                    self.blacklistMessage = "Open the escape lease or pair AirLift, then Check."
                 } else if files.isEmpty {
                     self.blacklistMessage = "No MobileIdentityData rows."
                 } else {
@@ -1164,8 +1164,8 @@ final class PlugModel: ObservableObject {
     func clearBlacklists() {
         let pairing = pairingPathIfPresent()
         guard escapeActive || pairing != nil else {
-            blacklistMessage = "MDC is not open and no AirLift pairing file is present."
-            lastMessage = "Open MDC or pair AirLift first."
+            blacklistMessage = "The escape lease is not open and no AirLift pairing file is present."
+            lastMessage = "Open the escape lease or pair AirLift first."
             return
         }
         guard !blacklistBusy else { return }
@@ -1237,8 +1237,8 @@ final class PlugModel: ObservableObject {
     func restoreBlacklists() {
         let pairing = pairingPathIfPresent()
         guard escapeActive || pairing != nil else {
-            blacklistMessage = "MDC is not open and no AirLift pairing file is present."
-            lastMessage = "Open MDC or pair AirLift first."
+            blacklistMessage = "The escape lease is not open and no AirLift pairing file is present."
+            lastMessage = "Open the escape lease or pair AirLift first."
             return
         }
         guard !blacklistBusy else { return }

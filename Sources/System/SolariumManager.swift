@@ -606,12 +606,12 @@ final class SolariumManager: ObservableObject {
             lock.lock()
             mdcFallbackRoots.insert(root)
             lock.unlock()
-            let route = airliftReady ? "AirLift" : "MDC/KAMUI"
+            let route = airliftReady ? "AirLift" : "KAMUI"
             LogCenter.shared.append("[Solarium] hotd0g (\(hdStatus), rw=\(hdRW)) and worse_query (\(wqDetail)) unavailable; using \(route) fallback for \(root)")
             return
         }
 
-        let detail = "hotd0g: \(hdStatus) (rw=\(hdRW))\nworse_query: \(wqDetail)\nAirLift: no pairing file; MDC fallback: not open (KAMUI is MCM-only and cannot reach Library/Preferences)"
+        let detail = "hotd0g: \(hdStatus) (rw=\(hdRW))\nworse_query: \(wqDetail)\nAirLift: no pairing file; escape fallback: not open (KAMUI is MCM-only and cannot reach Library/Preferences)"
         LogCenter.shared.append("[Solarium] grant failed for \(root): \(detail.replacingOccurrences(of: "\n", with: " | "))")
         throw SolariumError.hotd0gUnavailable(code: hdHandle, status: detail, identity: identity)
     }
@@ -724,7 +724,7 @@ final class SolariumManager: ObservableObject {
                     mdcError.localizedCaseInsensitiveContains("not found") {
                     return ([:], nil)
                 }
-                throw SolariumError.preferencesUnreadable("\(path): MDC: \(mdcError); AirLift: \(airliftPairingPath() == nil ? "no pairing file" : "read failed")")
+                throw SolariumError.preferencesUnreadable("\(path): escape: \(mdcError); AirLift: \(airliftPairingPath() == nil ? "no pairing file" : "read failed")")
             }
         } else {
             do {
@@ -815,7 +815,7 @@ final class SolariumManager: ObservableObject {
         if isMDCFallback(path: path) {
             if mdc_write_file(path, data, true) { return }
             if writeViaAirlift(data: data, to: path) { return }
-            throw SolariumError.preferencesUnwritable("\(path): MDC: \(mdc_last_error()); AirLift: \(airliftPairingPath() == nil ? "no pairing file" : "write failed")")
+            throw SolariumError.preferencesUnwritable("\(path): escape: \(mdc_last_error()); AirLift: \(airliftPairingPath() == nil ? "no pairing file" : "write failed")")
         }
         do {
             try writeDirectPOSIX(data, to: path)
@@ -830,10 +830,10 @@ final class SolariumManager: ObservableObject {
             // Fallback 2: MDC/KAMUI lease (kept for compatibility; MCM paths only).
             if mdc_status().active, mdc_write_file(path, data, true) {
                 markMDCFallback(path: path)
-                LogCenter.shared.append("[Solarium] direct write denied for \(path); wrote through MDC fallback instead")
+                LogCenter.shared.append("[Solarium] direct write denied for \(path); wrote through the escape fallback instead")
                 return
             }
-            throw SolariumError.preferencesUnwritable("\(path): \(directError.localizedDescription); MDC fallback: \(mdc_status().active ? mdc_last_error() : "MDC not open"); AirLift: \(airliftPairingPath() == nil ? "no pairing file" : "write failed")")
+            throw SolariumError.preferencesUnwritable("\(path): \(directError.localizedDescription); escape fallback: \(mdc_status().active ? mdc_last_error() : "escape not open"); AirLift: \(airliftPairingPath() == nil ? "no pairing file" : "write failed")")
         }
     }
 

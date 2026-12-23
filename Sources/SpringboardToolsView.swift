@@ -24,7 +24,7 @@ struct SpringboardToolsView: View {
 
                     InfoButton(
                         title: "SpringBoard Tools",
-                        message: "Corrupts the selected material recipes so SpringBoard drops the dock, home bar, folder backgrounds and blurs. Unselected recipes with a backup are restored from Documents/MDCBackups."
+                        message: "Corrupts the selected material recipes so SpringBoard drops the dock, home bar, folder backgrounds and blurs. Unselected recipes with a backup are restored from the saved backup."
                     )
                 }
             }
@@ -62,7 +62,7 @@ struct SpringboardToolsView: View {
             } header: {
                 Label("Preferences", systemImage: "gearshape.2.fill")
             } footer: {
-                Text("Writes SBHideLowPowerAlerts, SBDontLockAfterCrash, SBShowRSSI and SBShowGSMRSSI into com.apple.springboard.plist through mdc_set_plist_key.")
+                Text("Writes SBHideLowPowerAlerts, SBDontLockAfterCrash, SBShowRSSI and SBShowGSMRSSI into com.apple.springboard.plist through the active escape lease.")
             }
 
             Section {

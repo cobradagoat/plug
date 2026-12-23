@@ -61,9 +61,6 @@ struct ToolsView: View {
             NavigationLink { BlacklistView() } label: {
                 LabeledIcon(icon: "checkmark.seal.fill", title: "Certificate Blacklists", tint: Plug.orange)
             }
-            NavigationLink { KernelPocsView() } label: {
-                LabeledIcon(icon: "cpu", title: "Kernel & PoCs", tint: Plug.green)
-            }
             Button {
                 model.showEscapeSheet = true
             } label: {
@@ -73,7 +70,7 @@ struct ToolsView: View {
         } header: {
             Text("Security")
         } footer: {
-            Text("KAMUI, worse_query, hotd0g, AirLift, FaceTime/TCC and MDC. Each route reports its real status for \(IOSRuntime.version.displayVersionWithBuild).")
+            Text("KAMUI, worse_query, hotd0g, AirLift and FaceTime/TCC. Each route reports its real status for \(IOSRuntime.version.displayVersionWithBuild).")
         }
     }
 
@@ -82,7 +79,7 @@ struct ToolsView: View {
             Button {
                 model.showLog = true
             } label: {
-                LabeledIcon(icon: "terminal.fill", title: "MDC Log", tint: .gray)
+                LabeledIcon(icon: "terminal.fill", title: "Log", tint: .gray)
             }
             .buttonStyle(.plain)
 

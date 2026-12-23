@@ -33,7 +33,7 @@ struct HomeView: View {
                     } label: {
                         Image(systemName: "terminal")
                     }
-                    .accessibilityLabel("MDC Log")
+                    .accessibilityLabel("Log")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -246,9 +246,6 @@ struct HomeView: View {
             }
             NavigationLink { BlacklistView() } label: {
                 LabeledIcon(icon: "checkmark.seal.fill", title: "Certificate Blacklists", tint: Plug.orange)
-            }
-            NavigationLink { KernelPocsView() } label: {
-                LabeledIcon(icon: "cpu", title: "Kernel & PoCs", tint: Plug.green)
             }
         } header: {
             Text("Tools")

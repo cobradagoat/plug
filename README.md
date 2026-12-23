@@ -2,25 +2,25 @@
 
 Plug is an iOS 27 tweak suite that brings together every on-device tweak path in one app:
 
-- **KAMUI** — class-7 MCM symlink sandbox escape, used by the MDC overwrite engine.
+- **KAMUI** — class-7 MCM symlink sandbox escape, used by the escape write engine.
 - **hotd0g** and **worse_query** — preference/MobileGestalt grants with automatic fallback.
 - **AirLift** — on-device RPPairing + AirTraffic/ATAirlock path for FeatureFlags, certificate lists, and trust-store file access.
 - **libmdc** — page-wise overwrite engine (chunked writes, read-back verification, rollback, backups).
 
 ## What you can customize
 
-- **Liquid Glass / Solarium** — 30+ `.GlobalPreferences` and `com.apple.springboard` keys (disable Liquid Glass, remove borders, rim/specular cleanup, glass Dock/lock screen, refraction, tint, diffusion, bridge layers, debug overlays). Written through worse_query → hotd0g → MDC/RAM fallback with cfprefsd flush, multi-round re-assert and read-back.
+- **Liquid Glass / Solarium** — 30+ `.GlobalPreferences` and `com.apple.springboard` keys (disable Liquid Glass, remove borders, rim/specular cleanup, glass Dock/lock screen, refraction, tint, diffusion, bridge layers, debug overlays). Written through worse_query → hotd0g → escape fallback with cfprefsd flush, multi-round re-assert and read-back.
 - **MobileGestalt** — built-in CacheExtra presets (Dynamic Island, Always-On Display, AOD vibrancy, boot chime, 80% charge limit, tap-to-wake, Stage Manager, Apple Pencil, Action Button, Collision SOS, disable parallax) plus **Custom Keys** for any CacheExtra key and value type.
 - **SpringBoard** — legacy material recipe controls, SpringBoard preferences (low-power alerts, no lock after respring, numeric Wi-Fi/cellular signal) and **Custom Keys** for any key in `com.apple.springboard` or `.GlobalPreferences`.
 - **Presets** — one-tap combos across SpringBoard, Gestalt, preferences and certificate lists (Minimal Home, Dynamic Island+, Always On, Quiet Phone, Full Unlock, Uncaged, Power User, Chime & Charge).
-- **Certificate blacklists** — MobileIdentityData rejections/upps/cdhash plists with backup and AirLift/hotd0g/MDC fallbacks.
+- **Certificate blacklists** — MobileIdentityData rejections/upps/cdhash plists with backup and AirLift/hotd0g/escape fallbacks.
 - **Passcode Theme** — import `.passthm` / ZIP archives with ten key images (0–9), preview them, apply to the TelephonyUI keypad caches with backup + verification, and restore originals.
 - **Live Wallpapers** — import PosterBoard `.tendies` packs, apply them to the installed PosterBoard container, and remove individual or all installed wallpapers.
 - **Community icons** — **Icon Themer → Import .aicon / icon theme** has **Imported** and **Community** tabs. Community fetches `https://jaycetheog081-ux.github.io/iconlibrary/themes.json` live; download any `.aicon` with **Get** into the Imported review list, then Apply. New themes uploaded to the iconlibrary repo appear in the Community tab without an app update. (Repo: `jaycetheog081-ux/iconlibrary`.)
 - **Icon Themer (Facet-style WebClips)** — import `.aicon` archives (ZIP of `<bundleID>.png` icons) or individual PNGs named by bundle ID; crop/zoom any photo into a square icon; scan Home Screen apps from IconState.plist; create profile-less WebClips that launch the original app; auto-hide the original app in place and place the custom icon in its exact slot after respring; restore one/all and restore the original layout; export the current theme as `.aicon`.
 - **AirLift tab** — on-device pairing, loopback VPN helper, one-tap FeatureFlags presets and raw FeatureFlags plist editor, canary, and respring.
 - **Escape chain** — FaceTime, TCC, KAMUI, worse_query, hotd0g, AirLift; each route reports its exact status and never fakes success.
-- **Diagnostics** — MDC log, Kernel & PoCs (disabled when unavailable), system status.
+- **Diagnostics** — execution log, escape status and runtime support matrix.
 
 ## UI
 
@@ -44,9 +44,9 @@ CI builds an unsigned arm64 IPA on macOS, ad-hoc signs it with `Sources/Plug.ent
 
 - arm64 iPhone on iOS 27 (tested target iOS 27.0; AirLift is live through iOS 27.2 beta 2).
 - AirLift needs Developer Mode, Local Network permission, an on-device pairing file, Apple Books opened once, and LocalDevVPN/SideStore WireGuard tunnel (default host `10.7.0.1:49152`).
-- System volume recipe writes and kernel PoC paths are device/OS dependent; Plug logs exact failures and never claims success.
-- Plug carries Xen0n/LENCE-licensed research code from KFD27; keep the repository private.
+- System volume recipe writes are device/OS dependent; Plug logs exact failures and never claims success.
+- Plug carries Xen0n/LENCE-licensed sandbox-escape research code; keep the repository private.
 
 ## Credits
 
-KAMUI (神威, MIT); Xen0n / DopaminePlus (LENCE); KFD27; hotd0g (Simon Münch / lostfnm) and WQFiles; worse_query (Taj C / forcequitOS); AirLift (0xjohnnydev) and AirliftFFI (iOSVNNews/M7C10, Mak5er/AirCard-iOS); Facet (huamidev) IconThemeStore/IconLayout/Hotd0gShim design (GPL-3.0); Facet/lara/Nugget/GoldenNugget/Samae for preference key research. See `THIRD_PARTY_NOTICES.md` and `LICENSE-AIRLIFT`.
+KAMUI (神威, MIT); Xen0n / DopaminePlus (LENCE); hotd0g (Simon Münch / lostfnm) and WQFiles; worse_query (Taj C / forcequitOS); AirLift (0xjohnnydev) and AirliftFFI (iOSVNNews/M7C10, Mak5er/AirCard-iOS); Facet (huamidev) IconThemeStore/IconLayout/Hotd0gShim design (GPL-3.0); Facet/lara/Nugget/GoldenNugget/Samae for preference key research. See `THIRD_PARTY_NOTICES.md` and `LICENSE-AIRLIFT`.

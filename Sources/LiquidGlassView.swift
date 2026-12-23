@@ -76,7 +76,7 @@ struct LiquidGlassView: View {
             }
 
             if solarium.mdcFallbackActive {
-                Text("Active route: AirLift / MDC fallback. hotd0g and worse_query did not return a read-write grant, so preference files go through AirLift when paired (or MDC for MCM paths).")
+                Text("Active route: AirLift / escape fallback. hotd0g and worse_query did not return a read-write grant, so preference files go through AirLift when paired (or the escape lease for MCM paths).")
                     .font(.caption)
                     .foregroundStyle(Plug.green)
                     .fixedSize(horizontal: false, vertical: true)
