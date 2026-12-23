@@ -558,6 +558,10 @@ final class IconThemeModel: ObservableObject {
     @Published var log: [String] = []
     @Published var alertMessage: String?
     @Published var offerRespring = false
+    @Published var pendingIcons: [IconImport] = []
+    @Published var importReading = false
+    @Published var importFailure: String?
+    private var importTask: Task<Void, Never>?
 
     var hasLayoutBackup: Bool { IconThemeStore.shared.hasLayoutBackup }
     var backupDate: Date? { IconThemeStore.shared.backupDate }
@@ -572,6 +576,44 @@ final class IconThemeModel: ObservableObject {
         }.value
         homeApps = apps
         records = IconThemeStore.shared.loadRecords()
+    }
+
+    /// Loads PNG / .aicon sources into model-owned state so the review list
+    /// survives sheet re-creation and document-picker dismissal.
+    func beginImport(urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        importTask?.cancel()
+        importReading = true
+        importFailure = nil
+        pendingIcons = []
+        var titles: [String: String] = [:]
+        for record in records {
+            titles[record.bundleID] = record.title
+        }
+        let existingTitles = titles
+        importTask = Task {
+            do {
+                let loaded = try await Task.detached(priority: .userInitiated) {
+                    try IconImport.readSources(urls, titles: existingTitles)
+                }.value
+                await MainActor.run {
+                    self.pendingIcons = loaded
+                    self.importReading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.importFailure = error.localizedDescription
+                    self.importReading = false
+                }
+            }
+        }
+    }
+
+    func clearPendingImport() {
+        importTask?.cancel()
+        pendingIcons = []
+        importFailure = nil
+        importReading = false
     }
 
     func apply(bundleID: String, title: String, iconPNG: Data, hideOriginal: Bool) async {

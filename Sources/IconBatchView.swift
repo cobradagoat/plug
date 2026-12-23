@@ -86,10 +86,7 @@ struct IconImport: Identifiable {
 struct IconBatchView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: IconThemeModel
-    @State private var reading = false
-    @State private var icons: [IconImport] = []
     @State private var hideOriginal = true
-    @State private var failure: String?
 
     var body: some View {
         NavigationStack {
@@ -98,28 +95,47 @@ struct IconBatchView: View {
                     Button(L("Select .aicon / PNG files")) {
                         beginPicking()
                     }
-                    .disabled(reading)
-                    if reading {
-                        ProgressView()
+                    .disabled(model.importReading)
+                    if model.importReading {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(L("Reading archive…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Toggle(L("Auto-hide original app & replace in place"), isOn: $hideOriginal)
                 } footer: {
                     Text(L("Select an .aicon archive or PNG files named by Bundle ID, for example com.apple.Maps.png. Review titles before applying."))
                 }
-                if let failure {
-                    Text(failure).foregroundStyle(.red)
-                }
-                ForEach($icons) { $icon in
-                    HStack {
-                        IconThumb(data: icon.png)
-                        VStack(alignment: .leading) {
-                            TextField(L("Title"), text: $icon.title)
-                            Text(icon.id).font(.caption).foregroundStyle(.secondary)
-                        }
+
+                if let failure = model.importFailure {
+                    Section {
+                        Text(failure)
+                            .font(.caption)
+                            .foregroundStyle(Plug.red)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .onDelete { offsets in
-                    icons.remove(atOffsets: offsets)
+
+                if !model.pendingIcons.isEmpty {
+                    Section(L("Icons to apply")) {
+                        ForEach(Array(model.pendingIcons.enumerated()), id: \.element.id) { pair in
+                            HStack(spacing: 12) {
+                                IconThumb(data: pair.element.png)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    TextField(L("Title"), text: titleBinding(index: pair.offset))
+                                    Text(pair.element.id)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                        .onDelete { offsets in
+                            model.pendingIcons.remove(atOffsets: offsets)
+                        }
+                    }
                 }
             }
             .navigationTitle(L("Import icon theme"))
@@ -127,55 +143,53 @@ struct IconBatchView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L("Cancel")) {
+                        model.clearPendingImport()
                         dismiss()
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Apply") + " (\(icons.count))") {
-                        let selected = icons
+                    Button(L("Apply") + " (\(model.pendingIcons.count))") {
+                        let selected = model.pendingIcons
                         let hide = hideOriginal
+                        model.clearPendingImport()
                         dismiss()
                         Task {
                             await model.applyBatch(selected, hideOriginal: hide)
                         }
                     }
-                    .disabled(reading || model.busy || icons.isEmpty || icons.contains {
+                    .disabled(model.importReading || model.busy || model.pendingIcons.isEmpty || model.pendingIcons.contains {
                         $0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     })
                 }
             }
         }
     }
+
+    private func titleBinding(index: Int) -> Binding<String> {
+        Binding(
+            get: {
+                guard model.pendingIcons.indices.contains(index) else { return "" }
+                return model.pendingIcons[index].title
+            },
+            set: { value in
+                guard model.pendingIcons.indices.contains(index) else { return }
+                model.pendingIcons[index].title = value
+            }
+        )
+    }
+
     private func beginPicking() {
-        failure = nil
-        var titles: [String: String] = [:]
-        for record in model.records {
-            titles[record.bundleID] = record.title
-        }
-        let existing = titles
+        model.importFailure = nil
         var types: [UTType] = [.item, .data]
         if let aiconType = UTType(filenameExtension: "aicon") {
             types.insert(aiconType, at: 0)
         }
         let presented = PlugDocumentPicker.shared.present(contentTypes: types, allowsMultiple: true) { urls in
             guard !urls.isEmpty else { return }
-            reading = true
-            icons = []
-            failure = nil
-            Task {
-                defer { reading = false }
-                do {
-                    icons = try await Task.detached(priority: .userInitiated) {
-                        try IconImport.readSources(urls, titles: existing)
-                    }.value
-                } catch {
-                    failure = error.localizedDescription
-                }
-            }
+            model.beginImport(urls: urls)
         }
         if !presented {
-            failure = "Could not open the file picker."
+            model.importFailure = "Could not open the file picker."
         }
     }
-
 }
