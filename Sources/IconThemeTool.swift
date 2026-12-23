@@ -8,11 +8,16 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
+private enum IconToolSheet: String, Identifiable {
+    case editor
+    case batch
+    var id: String { rawValue }
+}
+
 struct IconThemeTool: View {
     @EnvironmentObject private var model: IconThemeModel
     @EnvironmentObject private var app: PlugModel
-    @State private var showBatch = false
-    @State private var showEditor = false
+    @State private var activeSheet: IconToolSheet?
     @State private var confirmRestoreAll = false
     @State private var restoreLayout = false
 
@@ -20,13 +25,13 @@ struct IconThemeTool: View {
         List {
             Section {
                 Button {
-                    showEditor = true
+                    activeSheet = .editor
                 } label: {
                     Label(L("Add Custom Icon"), systemImage: "plus.app")
                 }
                 .disabled(model.busy)
                 Button {
-                    showBatch = true
+                    activeSheet = .batch
                 } label: {
                     Label(L("Import .aicon / icon theme"), systemImage: "square.grid.2x2")
                 }
@@ -99,16 +104,18 @@ struct IconThemeTool: View {
         .navigationTitle(L("Custom App Icons"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshApps() }
-        .sheet(isPresented: $showEditor) {
-            IconThemeEditorSheet(homeApps: model.homeApps) { bundleID, title, png, hideOriginal in
-                Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .editor:
+                IconThemeEditorSheet(homeApps: model.homeApps) { bundleID, title, png, hideOriginal in
+                    Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
+                }
+                .environmentObject(model)
+            case .batch:
+                IconBatchView()
+                    .environmentObject(model)
             }
         }
-        .background(
-            Color.clear.sheet(isPresented: $showBatch) {
-                IconBatchView()
-            }
-        )
         .overlay { if model.busy { BusyOverlay(title: model.busyTitle, log: model.log) } }
         .animation(.easeInOut(duration: 0.18), value: model.busy)
         .alert("Plug", isPresented: Binding(
@@ -131,20 +138,22 @@ struct IconThemeTool: View {
         } message: {
             Text(model.alertMessage ?? "")
         }
-        .background(
-            Color.clear.alert(L("Restore all custom icons?"), isPresented: $confirmRestoreAll) {
-                Button(L("Restore"), role: .destructive) {
-                    Task { await model.restoreAll(originalLayout: restoreLayout) }
-                }
-                Button(L("Cancel"), role: .cancel) {}
-            } message: {
-                if restoreLayout {
-                    Text(L("Restore the first layout backup? Later Home Screen changes will be lost."))
-                } else {
-                    Text(L("Remove only custom icons and keep your current Home Screen layout?"))
-                }
+        .confirmationDialog(
+            L("Restore all custom icons?"),
+            isPresented: $confirmRestoreAll,
+            titleVisibility: .visible
+        ) {
+            Button(L("Restore"), role: .destructive) {
+                Task { await model.restoreAll(originalLayout: restoreLayout) }
             }
-        )
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            if restoreLayout {
+                Text(L("Restore the first layout backup? Later Home Screen changes will be lost."))
+            } else {
+                Text(L("Remove only custom icons and keep your current Home Screen layout?"))
+            }
+        }
     }
 }
 
