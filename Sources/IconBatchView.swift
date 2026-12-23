@@ -5,79 +5,143 @@ import ImageIO
 import UniformTypeIdentifiers
 
 struct IconImport: Identifiable {
-    let id: String
+    let id = UUID()
+    var bundleID: String
     var title: String
     let png: Data
 
-    /// Reads PNG files and .aicon/.zip archives containing `<bundleID>.png` entries.
+    private static let imageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif"
+    ]
+
+    private static func scopedData(_ url: URL) throws -> Data {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try Data(contentsOf: url)
+    }
+
+    private static func isArchiveData(_ data: Data) -> Bool {
+        guard data.count >= 4 else { return false }
+        let b = [UInt8](data.prefix(4))
+        return (b[0] == 0x50 && b[1] == 0x4b && (b[2] == 0x03 || b[2] == 0x05 || b[2] == 0x07))
+    }
+
+    private static func isImageData(_ data: Data) -> Bool {
+        guard data.count >= 12 else { return false }
+        let b = [UInt8](data.prefix(12))
+        if b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4e && b[3] == 0x47 { return true } // PNG
+        if b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff { return true } // JPEG
+        if b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 { return true } // GIF
+        if b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 &&
+           b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50 { return true } // WebP
+        return false
+    }
+
+    private static func displayTitle(from filenameStem: String) -> String {
+        let cleaned = filenameStem
+            .replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? L("Custom Icon") : cleaned
+    }
+
+    /// Reads image files and .aicon/.zip archives. Archive detection uses magic
+    /// bytes as well as extension so files copied by iOS without a preserved
+    /// extension still import. Bundle-ID filenames are mapped automatically;
+    /// any other image is imported with an empty bundleID so the review screen
+    /// can ask the user which app it targets.
     static func readSources(_ urls: [URL], titles: [String: String]) throws -> [IconImport] {
-        var pngURLs: [URL] = []
+        var imageURLs: [URL] = []
         var tempDirs: [URL] = []
         defer { for dir in tempDirs { try? FileManager.default.removeItem(at: dir) } }
         let fm = FileManager.default
         for url in urls {
-            let ext = url.pathExtension.lowercased()
-            if ext == "aicon" || ext == "zip" {
-                let scoped = url.startAccessingSecurityScopedResource()
-                let data: Data
-                do {
-                    data = try Data(contentsOf: url)
-                } catch {
-                    if scoped { url.stopAccessingSecurityScopedResource() }
-                    throw error
-                }
-                if scoped { url.stopAccessingSecurityScopedResource() }
+            let data: Data
+            do {
+                data = try scopedData(url)
+            } catch {
+                throw IconThemeError.invalidInput("Cannot open \(url.lastPathComponent) · \(error.localizedDescription)")
+            }
+            if isArchiveData(data) {
                 let dir = fm.temporaryDirectory.appendingPathComponent("plug-aicon-\(UUID().uuidString)", isDirectory: true)
                 try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                tempDirs.append(dir)
                 var err: NSString?
                 guard plug_unzip_data(data, dir.path, &err) else {
                     throw IconThemeError.invalidInput("Cannot read .aicon archive · " + (err as String? ?? url.lastPathComponent))
                 }
-                tempDirs.append(dir)
-                if let en = fm.enumerator(at: dir, includingPropertiesForKeys: nil) {
-                    for case let file as URL in en where file.pathExtension.lowercased() == "png" {
-                        pngURLs.append(file)
+                var found: [URL] = []
+                if let en = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey]) {
+                    for case let file as URL in en {
+                        let name = file.lastPathComponent
+                        if name.hasPrefix(".") || file.pathComponents.contains("__MACOSX") { continue }
+                        guard imageExtensions.contains(file.pathExtension.lowercased()) else { continue }
+                        let values = try? file.resourceValues(forKeys: [.isRegularFileKey])
+                        if values?.isRegularFile == false { continue }
+                        found.append(file)
                     }
                 }
+                guard !found.isEmpty else {
+                    throw IconThemeError.invalidInput("No images found in \(url.lastPathComponent). Expected a ZIP containing <bundleID>.png files (or image files you will assign to apps).")
+                }
+                imageURLs.append(contentsOf: found)
+            } else if imageExtensions.contains(url.pathExtension.lowercased()) || isImageData(data) {
+                imageURLs.append(url)
             } else {
-                pngURLs.append(url)
+                throw IconThemeError.invalidInput("Not an .aicon archive or image · " + url.lastPathComponent)
             }
         }
-        return try read(pngURLs, titles: titles)
+        return try read(imageURLs, titles: titles)
     }
 
-    /// Downsample while the picker URL is scoped. Keep only the rendered icon in memory.
+    /// Downsamples while the source URL / extracted temp file is still available.
+    /// Accepts any ImageIO-decodable image (PNG, JPEG, WebP, HEIC) and keeps only
+    /// a 256x256 PNG in memory.
     static func read(_ urls: [URL], titles: [String: String]) throws -> [IconImport] {
         var seen = Set<String>()
         var icons: [IconImport] = []
+        var firstError: Error?
         for url in urls {
             try Task.checkCancellation()
-            let id = url.deletingPathExtension().lastPathComponent
-            guard IconLayout.validBundleID(id), seen.insert(id.lowercased()).inserted else {
-                throw IconThemeError.invalidInput(L("Invalid or duplicate Bundle ID") + " · " + id)
-            }
-            let png = try autoreleasepool {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer {
-                    if scoped {
-                        url.stopAccessingSecurityScopedResource()
+            let stem = url.deletingPathExtension().lastPathComponent
+            let validID = IconLayout.validBundleID(stem)
+            if validID && seen.contains(stem.lowercased()) { continue }
+            let png: Data
+            do {
+                png = try autoreleasepool {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 512,
+                    ]
+                    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                          CGImageSourceGetCount(source) > 0,
+                          let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                          let data = Skins.png(from: UIImage(cgImage: cg), size: CGSize(width: 256, height: 256)) else {
+                        throw IconThemeError.invalidInput(L("Cannot read image") + " · " + url.lastPathComponent)
                     }
+                    return data
                 }
-                let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 512,
-                ]
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      CGImageSourceGetType(source) as String? == UTType.png.identifier,
-                      let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-                      let data = Skins.png(from: UIImage(cgImage: cg), size: CGSize(width: 256, height: 256)) else {
-                    throw IconThemeError.invalidInput(L("Cannot read PNG") + " · " + url.lastPathComponent)
-                }
-                return data
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if firstError == nil { firstError = error }
+                continue
             }
-            let title = titles[id] ?? IconThemeStore.friendlyName(for: id)
-            icons.append(IconImport(id: id, title: title, png: png))
+            let bundleID = validID ? stem : ""
+            let title: String
+            if validID {
+                title = titles[bundleID] ?? IconThemeStore.friendlyName(for: bundleID)
+            } else {
+                title = displayTitle(from: stem)
+            }
+            icons.append(IconImport(bundleID: bundleID, title: title, png: png))
+            if validID { seen.insert(stem.lowercased()) }
+        }
+        guard !icons.isEmpty else {
+            throw firstError ?? IconThemeError.invalidInput(L("No readable images found"))
         }
         return icons
     }
@@ -120,7 +184,12 @@ struct IconBatchView: View {
             if tab == .imported {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Apply") + " (\(model.pendingIcons.count))") {
-                        let selected = model.pendingIcons
+                        let selected = model.pendingIcons.map { icon -> IconImport in
+                            var copy = icon
+                            copy.bundleID = icon.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+                            copy.title = icon.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                            return copy
+                        }
                         let hide = hideOriginal
                         model.clearPendingImport()
                         dismiss()
@@ -128,9 +197,7 @@ struct IconBatchView: View {
                             await model.applyBatch(selected, hideOriginal: hide)
                         }
                     }
-                    .disabled(model.importReading || model.busy || model.pendingIcons.isEmpty || model.pendingIcons.contains {
-                        $0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    })
+                    .disabled(!canApplyPending)
                 }
             }
         }
@@ -140,6 +207,9 @@ struct IconBatchView: View {
             }
         }
         .task {
+            if model.homeApps.isEmpty {
+                await model.refreshApps()
+            }
             if model.communityThemes.isEmpty {
                 await model.refreshCommunityThemes()
             }
@@ -170,7 +240,7 @@ struct IconBatchView: View {
             }
             Toggle(L("Auto-hide original app & replace in place"), isOn: $hideOriginal)
         } footer: {
-            Text(L("Select an .aicon archive or PNG files named by Bundle ID, for example com.apple.Maps.png. Review titles before applying."))
+            Text(L("Select an .aicon/ZIP archive or images. Files named by Bundle ID (for example com.apple.Maps.png) map automatically; any other image can be assigned to an app in the review list below."))
         }
 
         if let failure = model.importFailure {
@@ -185,20 +255,13 @@ struct IconBatchView: View {
         if !model.pendingIcons.isEmpty {
             Section(L("Icons to Apply")) {
                 ForEach(Array(model.pendingIcons.enumerated()), id: \.element.id) { pair in
-                    HStack(spacing: 12) {
-                        IconThumb(data: pair.element.png)
-                        VStack(alignment: .leading, spacing: 2) {
-                            TextField(L("Title"), text: titleBinding(index: pair.offset))
-                            Text(pair.element.id)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
+                    pendingRow(index: pair.offset)
                 }
                 .onDelete { offsets in
                     model.pendingIcons.remove(atOffsets: offsets)
                 }
+            } footer: {
+                Text(canApplyPending ? L("Review titles and target apps, then tap Apply.") : L("Every icon needs a display title and a valid target Bundle ID before you can apply."))
             }
         } else {
             Section {
@@ -338,6 +401,89 @@ struct IconBatchView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var canApplyPending: Bool {
+        guard !model.importReading, !model.busy, !model.pendingIcons.isEmpty else { return false }
+        var seen = Set<String>()
+        for icon in model.pendingIcons {
+            let id = icon.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard IconLayout.validBundleID(id), seen.insert(id.lowercased()).inserted else { return false }
+            if icon.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        }
+        return true
+    }
+
+    private func pendingRow(index: Int) -> some View {
+        let icon = model.pendingIcons.indices.contains(index)
+            ? model.pendingIcons[index]
+            : IconImport(bundleID: "", title: "", png: Data())
+        let validID = IconLayout.validBundleID(icon.bundleID.trimmingCharacters(in: .whitespacesAndNewlines))
+        return HStack(alignment: .top, spacing: 12) {
+            IconThumb(data: icon.png)
+            VStack(alignment: .leading, spacing: 6) {
+                TextField(L("Title"), text: titleBinding(index: index))
+                    .font(.subheadline.weight(.medium))
+                HStack(spacing: 8) {
+                    TextField(L("Bundle ID (e.g. com.apple.Maps)"), text: bundleBinding(index: index))
+                        .font(.caption.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(validID ? Color.secondary : Plug.red)
+                    if model.homeApps.isEmpty {
+                        Button(L("Apps")) {
+                            Task { await model.refreshApps() }
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    } else {
+                        Menu {
+                            ForEach(model.homeApps) { app in
+                                Button(app.displayName + " · " + app.bundleID) {
+                                    chooseApp(app, index: index)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "list.bullet.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(L("Choose target app"))
+                    }
+                }
+                if !validID {
+                    Text(L("Choose a target app or enter its Bundle ID."))
+                        .font(.caption2)
+                        .foregroundStyle(Plug.red)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func chooseApp(_ app: HomeScreenApp, index: Int) {
+        guard model.pendingIcons.indices.contains(index) else { return }
+        let old = model.pendingIcons[index]
+        let genericTitle = old.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !IconLayout.validBundleID(old.bundleID)
+            || old.title == IconThemeStore.friendlyName(for: old.bundleID)
+        if genericTitle {
+            model.pendingIcons[index].title = app.displayName
+        }
+        model.pendingIcons[index].bundleID = app.bundleID
+    }
+
+    private func bundleBinding(index: Int) -> Binding<String> {
+        Binding(
+            get: {
+                guard model.pendingIcons.indices.contains(index) else { return "" }
+                return model.pendingIcons[index].bundleID
+            },
+            set: { value in
+                guard model.pendingIcons.indices.contains(index) else { return }
+                model.pendingIcons[index].bundleID = value
+            }
+        )
     }
 
     private func titleBinding(index: Int) -> Binding<String> {

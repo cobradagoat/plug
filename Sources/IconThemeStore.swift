@@ -592,6 +592,7 @@ final class IconThemeModel: ObservableObject {
     @Published var communityError: String?
     @Published var downloadingThemeID: String?
     private var importTask: Task<Void, Never>?
+    private var importGeneration = 0
     private var communityTask: Task<Void, Never>?
 
     var hasLayoutBackup: Bool { IconThemeStore.shared.hasLayoutBackup }
@@ -614,9 +615,13 @@ final class IconThemeModel: ObservableObject {
     func beginImport(urls: [URL]) {
         guard !urls.isEmpty else { return }
         importTask?.cancel()
+        importGeneration += 1
+        let generation = importGeneration
         importReading = true
         importFailure = nil
         pendingIcons = []
+        let names = urls.map(\.lastPathComponent).joined(separator: ", ")
+        log = log + ["Importing: \(names)"]
         var titles: [String: String] = [:]
         for record in records {
             titles[record.bundleID] = record.title
@@ -628,19 +633,27 @@ final class IconThemeModel: ObservableObject {
                     try IconImport.readSources(urls, titles: existingTitles)
                 }.value
                 await MainActor.run {
+                    guard generation == self.importGeneration else { return }
                     self.pendingIcons = loaded
                     self.importReading = false
+                    self.importFailure = loaded.isEmpty ? "No icons found in archive" : nil
+                    self.log = self.log + ["Imported \(loaded.count) icon(s) ready to review"]
                 }
+            } catch is CancellationError {
+                return
             } catch {
                 await MainActor.run {
+                    guard generation == self.importGeneration else { return }
                     self.importFailure = error.localizedDescription
                     self.importReading = false
+                    self.log = self.log + ["Import failed: \(error.localizedDescription)"]
                 }
             }
         }
     }
 
     func clearPendingImport() {
+        importGeneration += 1
         importTask?.cancel()
         pendingIcons = []
         importFailure = nil
@@ -706,6 +719,7 @@ final class IconThemeModel: ObservableObject {
             let loaded = try await Task.detached(priority: .userInitiated) {
                 try IconImport.readSources([tmp], titles: merged)
             }.value
+            importGeneration += 1
             importTask?.cancel()
             pendingIcons = loaded
             importFailure = nil
@@ -718,7 +732,7 @@ final class IconThemeModel: ObservableObject {
     }
 
     func apply(bundleID: String, title: String, iconPNG: Data, hideOriginal: Bool) async {
-        let icon = IconImport(id: bundleID, title: title, png: iconPNG)
+        let icon = IconImport(bundleID: bundleID, title: title, png: iconPNG)
         await applyBatch([icon], hideOriginal: hideOriginal)
     }
 
@@ -735,13 +749,13 @@ final class IconThemeModel: ObservableObject {
             do {
                 _ = try await Task.detached(priority: .userInitiated) {
                     try IconThemeStore.shared.apply(
-                        bundleID: icon.id, title: icon.title, iconPNG: icon.png,
+                        bundleID: icon.bundleID, title: icon.title, iconPNG: icon.png,
                         hideOriginal: hideOriginal, log: { collector.add($0) }
                     )
                 }.value
                 completed += 1
             } catch {
-                let message = L("Failed: ") + icon.id + " · " + error.localizedDescription
+                let message = L("Failed: ") + icon.bundleID + " · " + error.localizedDescription
                 collector.add(message)
                 alertMessage = "\(completed)/\(icons.count) · " + message
                 break
