@@ -4,7 +4,7 @@ import UIKit
 import WidgetKit
 
 struct WelcomeWidgetView: View {
-    @State private var name = ""
+    @State private var names = ""
     @State private var showWelcome = true
     @State private var style = "glass"
     @State private var previewImage: UIImage?
@@ -12,6 +12,10 @@ struct WelcomeWidgetView: View {
     @State private var message = ""
     @State private var loadingImage = false
     @State private var mediumPreview = true
+    @State private var largePreview = false
+    @State private var scale: Double = 1.0
+    @State private var offsetX: Double = 0.0
+    @State private var offsetY: Double = 0.0
 
     private let appGroupIDCorrect = "group.com.c0br4.plug"
     private let styles: [(id: String, title: String)] = [
@@ -32,9 +36,16 @@ struct WelcomeWidgetView: View {
                 preview
                     .frame(maxWidth: .infinity)
                     .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
-                Picker("Widget Size", selection: $mediumPreview) {
-                    Text("Small").tag(false)
-                    Text("Medium").tag(true)
+                Picker("Widget Size", selection: Binding(
+                    get: { largePreview ? 2 : (mediumPreview ? 1 : 0) },
+                    set: { value in
+                        largePreview = value == 2
+                        mediumPreview = value == 1
+                    }
+                )) {
+                    Text("Small").tag(0)
+                    Text("Medium").tag(1)
+                    Text("Large").tag(2)
                 }
                 .pickerStyle(.segmented)
             } header: {
@@ -44,8 +55,9 @@ struct WelcomeWidgetView: View {
             }
 
             Section {
-                TextField("Name shown on widget", text: $name)
+                TextField("Names (one per line)", text: $names, axis: .vertical)
                     .textInputAutocapitalization(.words)
+                    .lineLimit(1...4)
                 Toggle("Show \"Welcome back,\" line", isOn: $showWelcome)
                 Picker("Style", selection: $style) {
                     ForEach(styles, id: \.id) { item in
@@ -54,6 +66,8 @@ struct WelcomeWidgetView: View {
                 }
             } header: {
                 Text("Message")
+            } footer: {
+                Text("Add multiple names on separate lines and the widget rotates through them every 30 minutes.")
             }
 
             Section {
@@ -67,6 +81,26 @@ struct WelcomeWidgetView: View {
                     }
                 }
                 if previewImage != nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Crop & Position").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        HStack {
+                            Text("Zoom").font(.caption)
+                            Slider(value: $scale, in: 1...3)
+                            Text(String(format: "%.1fx", scale)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36)
+                        }
+                        HStack {
+                            Text("X").font(.caption)
+                            Slider(value: $offsetX, in: -80...80)
+                        }
+                        HStack {
+                            Text("Y").font(.caption)
+                            Slider(value: $offsetY, in: -80...80)
+                        }
+                    }
+                    Button("Reset Crop") {
+                        scale = 1; offsetX = 0; offsetY = 0
+                    }
+                    .font(.caption)
                     Button("Remove Photo", role: .destructive) {
                         previewImage = nil
                         pickerItem = nil
@@ -86,7 +120,7 @@ struct WelcomeWidgetView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || previewImage == nil)
+                .disabled(names.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || previewImage == nil)
 
                 if !message.isEmpty {
                     Text(message)
@@ -134,6 +168,8 @@ struct WelcomeWidgetView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .scaleEffect(CGFloat(scale))
+                    .offset(x: CGFloat(offsetX) * 2, y: CGFloat(offsetY) * 2)
             } else {
                 LinearGradient(colors: [Plug.blue, Plug.purple, Plug.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
@@ -151,8 +187,8 @@ struct WelcomeWidgetView: View {
                         .font(.system(size: 13, weight: style == "neon" ? .heavy : .semibold, design: style == "neon" ? .monospaced : .rounded))
                         .foregroundStyle(style == "neon" ? Color(hex: 0x4DE3FF) : Color.white.opacity(0.88))
                 }
-                Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Friend" : name)
-                    .font(.system(size: 24, weight: style == "minimal" ? .semibold : .bold, design: style == "neon" ? .monospaced : .rounded))
+                Text(primaryName.isEmpty ? "Friend" : primaryName)
+                    .font(.system(size: largePreview ? 36 : 24, weight: style == "minimal" ? .semibold : .bold, design: style == "neon" ? .monospaced : .rounded))
                     .foregroundStyle(style == "neon" ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x4DE3FF), Color(hex: 0xFF5EDB)], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.white))
                     .lineLimit(2)
                     .minimumScaleFactor(0.55)
@@ -160,7 +196,7 @@ struct WelcomeWidgetView: View {
             .padding(14)
         }
         .frame(maxWidth: .infinity)
-        .aspectRatio(CGFloat(mediumPreview ? 2 : 1), contentMode: .fit)
+        .aspectRatio(CGFloat(largePreview ? 1 : (mediumPreview ? 2 : 1)), contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -168,11 +204,24 @@ struct WelcomeWidgetView: View {
         )
     }
 
+    private var primaryName: String {
+        names.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty }) ?? ""
+    }
+
     private func loadSaved() {
         let defaults = UserDefaults(suiteName: appGroupIDCorrect)
-        if let savedName = defaults?.string(forKey: "welcomeWidgetName") { name = savedName }
+        if let savedNames = defaults?.string(forKey: "welcomeWidgetNames") {
+            names = savedNames
+        } else if let savedName = defaults?.string(forKey: "welcomeWidgetName") {
+            names = savedName
+        }
         if let savedShow = defaults?.object(forKey: "welcomeWidgetShowWelcome") as? Bool { showWelcome = savedShow }
         if let savedStyle = defaults?.string(forKey: "welcomeWidgetStyle") { style = savedStyle }
+        if let savedScale = defaults?.object(forKey: "welcomeWidgetScale") as? Double { scale = max(1, savedScale) }
+        if let savedX = defaults?.object(forKey: "welcomeWidgetOffsetX") as? Double { offsetX = savedX }
+        if let savedY = defaults?.object(forKey: "welcomeWidgetOffsetY") as? Double { offsetY = savedY }
     }
 
     private func loadImage() {
@@ -181,8 +230,10 @@ struct WelcomeWidgetView: View {
     }
 
     private func saveWidget() {
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanName.isEmpty, let image = previewImage else {
+        let cleanNames = names.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard let first = cleanNames.first, let image = previewImage else {
             message = "Enter a name and choose a wallpaper photo first."
             return
         }
@@ -192,8 +243,8 @@ struct WelcomeWidgetView: View {
         }
         // Downscale to keep the app-group image compact and fast for WidgetKit.
         let maxSide: CGFloat = 1600
-        let scale = min(1, maxSide / max(image.size.width, image.size.height))
-        let target = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let factor = min(1, maxSide / max(image.size.width, image.size.height))
+        let target = CGSize(width: image.size.width * factor, height: image.size.height * factor)
         let renderer = UIGraphicsImageRenderer(size: target)
         let resized = renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
@@ -206,9 +257,13 @@ struct WelcomeWidgetView: View {
             try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: dest, options: .atomic)
             let defaults = UserDefaults(suiteName: appGroupIDCorrect)
-            defaults?.set(cleanName, forKey: "welcomeWidgetName")
+            defaults?.set(first, forKey: "welcomeWidgetName")
+            defaults?.set(cleanNames.joined(separator: "\n"), forKey: "welcomeWidgetNames")
             defaults?.set(showWelcome, forKey: "welcomeWidgetShowWelcome")
             defaults?.set(style, forKey: "welcomeWidgetStyle")
+            defaults?.set(scale, forKey: "welcomeWidgetScale")
+            defaults?.set(offsetX, forKey: "welcomeWidgetOffsetX")
+            defaults?.set(offsetY, forKey: "welcomeWidgetOffsetY")
             defaults?.synchronize()
             WidgetCenter.shared.reloadAllTimelines()
             message = "Saved. Long-press the Home Screen → + → Plug → Welcome Back."

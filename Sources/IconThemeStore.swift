@@ -683,9 +683,31 @@ final class IconThemeModel: ObservableObject {
             }
             let library = try JSONDecoder().decode(CommunityThemeLibrary.self, from: jsonData)
             communityThemes = library.themes
+            cacheWrite("icon-themes.json", data: jsonData)
         } catch {
-            communityError = error.localizedDescription
+            if let cached = cacheRead("icon-themes.json"),
+               let library = try? JSONDecoder().decode(CommunityThemeLibrary.self, from: cached) {
+                communityThemes = library.themes
+                communityError = "Offline cache: \(error.localizedDescription)"
+            } else {
+                communityError = error.localizedDescription
+            }
         }
+    }
+
+    private func cacheDirectory() -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Plug/Cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func cacheWrite(_ name: String, data: Data) {
+        try? data.write(to: cacheDirectory().appendingPathComponent(name), options: .atomic)
+    }
+
+    private func cacheRead(_ name: String) -> Data? {
+        try? Data(contentsOf: cacheDirectory().appendingPathComponent(name))
     }
 
     /// Downloads a community .aicon and loads it into the imported review list.

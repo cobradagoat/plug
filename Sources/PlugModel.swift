@@ -466,7 +466,7 @@ struct PlugBlacklistFile: Identifiable {
 }
 
 struct PlugDeepLink: Identifiable {
-    enum Kind { case iconTheme, passcodeTheme, liveWallpaper, unknown }
+    enum Kind { case iconTheme, passcodeTheme, liveWallpaper, themePack, unknown }
     let id = UUID()
     let url: URL
     let kind: Kind
@@ -538,6 +538,7 @@ final class PlugModel: ObservableObject {
     @Published var preferredEscape: PlugEscapeChoice = .auto
     @Published var showRespringPrompt = false
     @Published var deepLink: PlugDeepLink?
+    @Published var routeTool: PlugTool?
     @Published var favorites: [String] = []
 
     // Panic / restore state
@@ -713,9 +714,14 @@ final class PlugModel: ObservableObject {
             favorites.append(id)
         }
         UserDefaults.standard.set(favorites, forKey: "plug.favorites")
+        PlugHaptics.tap()
     }
 
     func handleOpenURL(_ url: URL) {
+        if url.scheme?.lowercased() == "plug" {
+            handlePlugURL(url)
+            return
+        }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let fm = FileManager.default
@@ -743,10 +749,54 @@ final class PlugModel: ObservableObject {
         case "aicon", "zip": kind = .iconTheme
         case "passthm": kind = .passcodeTheme
         case "tendies": kind = .liveWallpaper
+        case "plugtheme": kind = .themePack
         default: kind = .unknown
         }
         deepLink = PlugDeepLink(url: dest, kind: kind)
     }
+
+    func handlePlugURL(_ url: URL) {
+        let host = (url.host ?? "").lowercased()
+        let path = url.pathComponents.filter { $0 != "/" }
+        let route = ([host] + path).joined(separator: "/").lowercased()
+        switch host {
+        case "panic":
+            performPanicRestore()
+        case "preset":
+            let id = path.first ?? ""
+            if let preset = PlugPreset.builtIn.first(where: { $0.id == id }) {
+                applyPreset(preset)
+            } else {
+                lastMessage = "Unknown preset: \(id)"
+            }
+        case "tool":
+            if let raw = path.first, let tool = PlugTool(rawValue: raw) {
+                routeTool = tool
+            }
+        case "theme":
+            if path.first == "community" { selectionRequest = 1 }
+            else { routeTool = .iconThemer }
+        case "welcome", "widget":
+            routeTool = .welcomeWidget
+        case "statusbar":
+            routeTool = .statusBar
+        case "backup":
+            routeTool = .backupCenter
+        case "settings":
+            routeTool = .settings
+        case "respring":
+            respring()
+        default:
+            if let tool = PlugTool(rawValue: route) {
+                routeTool = tool
+            } else {
+                lastMessage = "Unknown plug:// link: \(route)"
+            }
+        }
+        appendLog("[plug] deep link \(route)")
+    }
+
+    @Published var selectionRequest: Int?
 
     func finishRespringFlow() {
         let defaults = UserDefaults.standard

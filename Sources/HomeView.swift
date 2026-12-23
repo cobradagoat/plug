@@ -5,6 +5,8 @@ struct HomeView: View {
     @State private var airliftPaired = false
     @State private var query = ""
     @State private var confirmPanic = false
+    @AppStorage("showHomeSupport") private var showHomeSupport = true
+    @AppStorage("showHomeActivity") private var showHomeActivity = true
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -29,11 +31,11 @@ struct HomeView: View {
                     deviceSection
                     escapeSection
                     if !pinnedTools.isEmpty { pinnedSection }
-                    supportSection
+                    if showHomeSupport { supportSection }
                     appearanceSection
                     systemSection
                     securitySection
-                    activitySection
+                    if showHomeActivity { activitySection }
                 } else {
                     searchSection
                 }
@@ -236,7 +238,7 @@ struct HomeView: View {
 
     private var appearanceSection: some View {
         Section(L("Appearance")) {
-            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar]) { tool in
+            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar, .homePreview]) { tool in
                 toolRow(tool)
             }
         }
@@ -252,7 +254,7 @@ struct HomeView: View {
 
     private var securitySection: some View {
         Section(L("Security")) {
-            ForEach([PlugTool.certificateLists, .backupCenter, .settings]) { tool in
+            ForEach([PlugTool.certificateLists, .themePacks, .preflight, .backupCenter, .settings]) { tool in
                 toolRow(tool)
             }
         }

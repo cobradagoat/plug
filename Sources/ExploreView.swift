@@ -82,6 +82,15 @@ struct ExploreView: View {
                 .padding(.leading, 2)
             }
 
+            NavigationLink {
+                PresetDryRunView(preset: preset)
+            } label: {
+                Label("Preview Changes", systemImage: "doc.text.magnifyingglass")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
             Button {
                 guard !blocked else { return }
                 if model.escapeActive {

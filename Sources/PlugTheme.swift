@@ -15,8 +15,21 @@ extension Color {
 /// Native iOS palette. Kept deliberately restrained: system grouped surfaces,
 /// system label colors and one blue accent.
 enum Plug {
-    static let accent = Color(hex: 0x0A84FF)
-    static let accentDeep = Color(hex: 0x0070E0)
+    static let accentOptions: [(id: String, name: String, hex: UInt32)] = [
+        ("blue", "Blue", 0x0A84FF), ("purple", "Purple", 0x8B7CFF),
+        ("green", "Green", 0x30D158), ("teal", "Teal", 0x32ADE6),
+        ("orange", "Orange", 0xFF9500), ("pink", "Pink", 0xFF375F)
+    ]
+
+    static func accentColor(named id: String) -> Color {
+        let hex = accentOptions.first(where: { $0.id == id })?.hex ?? 0x0A84FF
+        return Color(hex: hex)
+    }
+
+    static var accent: Color {
+        accentColor(named: UserDefaults.standard.string(forKey: "plug.accent") ?? "blue")
+    }
+    static var accentDeep: Color { accent.opacity(0.85) }
     static let cyan = Color(hex: 0x32ADE6)
     static let grass = Color(hex: 0x34C759)
     static let blue = Color(hex: 0x0A84FF)
@@ -228,5 +241,13 @@ struct LabeledIcon: View {
                 .font(.system(size: 15, weight: .regular))
                 .foregroundColor(Plug.label)
         }
+    }
+}
+
+
+enum PlugHaptics {
+    static func tap() {
+        guard UserDefaults.standard.object(forKey: "plug.haptics") as? Bool ?? true else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }

@@ -3,11 +3,17 @@ import SwiftUI
 @main
 struct PlugApp: App {
     @StateObject private var model = PlugModel.shared
+    @AppStorage("plug.appearance") private var appearance = "dark"
 
     init() {
         UserDefaults.standard.register(defaults: [
             "autoRespring": true,
             "promptBeforeRespring": true,
+            "plug.appearance": "dark",
+            "plug.accent": "blue",
+            "plug.haptics": true,
+            "showHomeSupport": true,
+            "showHomeActivity": true,
             PlugLocalization.languageKey: "system"
         ])
         // Route AirLift Rust/idevice tracing into the AirLift Log page.
@@ -21,7 +27,7 @@ struct PlugApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(model)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(appearance == "dark" ? .dark : (appearance == "light" ? .light : nil))
         }
     }
 }

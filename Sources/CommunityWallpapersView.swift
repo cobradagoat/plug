@@ -160,6 +160,11 @@ struct CommunityWallpapersView: View {
             }
         }
         .padding(.vertical, 3)
+        .contextMenu {
+            Link(destination: URL(string: "https://github.com/SerStars/Nugget-Wallpapers/issues/new?title=Broken%20wallpaper")!) {
+                Label("Report Broken Wallpaper", systemImage: "exclamationmark.bubble")
+            }
+        }
     }
 
     private func load() async {
@@ -171,9 +176,43 @@ struct CommunityWallpapersView: View {
             let apple = try await fetchManifest(appleURL, source: "Apple")
             items = community + apple
         } catch {
-            errorText = "Could not load wallpapers: \(error.localizedDescription)"
+            let cachedCustom = decodeManifest(cacheRead("wallpapers-custom.json"), base: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/", source: "Community")
+            let cachedApple = decodeManifest(cacheRead("wallpapers-apple.json"), base: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/", source: "Apple")
+            if !cachedCustom.isEmpty || !cachedApple.isEmpty {
+                items = cachedCustom + cachedApple
+                errorText = "Offline cache: \(error.localizedDescription)"
+            } else {
+                errorText = "Could not load wallpapers: \(error.localizedDescription)"
+            }
         }
         loading = false
+    }
+
+    private func cacheDirectory() -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Plug/Cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func cacheWrite(_ name: String, data: Data) {
+        try? data.write(to: cacheDirectory().appendingPathComponent(name), options: .atomic)
+    }
+
+    private func cacheRead(_ name: String) -> Data? {
+        try? Data(contentsOf: cacheDirectory().appendingPathComponent(name))
+    }
+
+    private func decodeManifest(_ data: Data?, base: String, source: String) -> [TendiesItem] {
+        guard let data,
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return arr.enumerated().compactMap { idx, obj in
+            guard let name = obj["name"] as? String, let file = obj["url"] as? String else { return nil }
+            return TendiesItem(source: source, jsonID: (obj["id"] as? Int) ?? idx, name: name,
+                               description: obj["description"] as? String, url: file,
+                               preview: (obj["preview"] as? String) ?? "",
+                               authors: obj["authors"] as? String, contest: obj["contest"] as? String, base: base)
+        }
     }
 
     private func fetchManifest(_ urlString: String, source: String) async throws -> [TendiesItem] {
@@ -185,6 +224,7 @@ struct CommunityWallpapersView: View {
             throw URLError(.badServerResponse)
         }
         let base = url.deletingLastPathComponent().absoluteString
+        cacheWrite(source == "Apple" ? "wallpapers-apple.json" : "wallpapers-custom.json", data: data)
         guard let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw URLError(.cannotParseResponse)
         }

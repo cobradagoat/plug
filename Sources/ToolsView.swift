@@ -50,7 +50,7 @@ struct ToolsView: View {
 
     private var appearanceSection: some View {
         Section {
-            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar]) { tool in
+            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar, .homePreview]) { tool in
                 toolLink(tool)
             }
         } header: {
@@ -74,7 +74,7 @@ struct ToolsView: View {
 
     private var securitySection: some View {
         Section {
-            ForEach([PlugTool.certificateLists, .backupCenter, .settings]) { tool in
+            ForEach([PlugTool.certificateLists, .themePacks, .preflight, .backupCenter, .settings]) { tool in
                 toolLink(tool)
             }
             Button {

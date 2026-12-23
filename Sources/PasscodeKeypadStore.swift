@@ -198,6 +198,25 @@ final class KeypadThemeStore {
         return Report(fileCount: report.fileCount, directories: report.directories, skippedPaths: skipped)
     }
 
+    /// Returns the currently installed keypad artwork as ten normalized PNGs
+    /// (digits 0–9) for exporting a .plugtheme / .passthm pack.
+    func exportDigits() throws -> [Data] {
+        operationLock.lock(); defer { operationLock.unlock() }
+        let scan = try discover()
+        let grouped = Dictionary(grouping: scan.targets, by: { $0.group })
+        guard let complete = grouped.values.first(where: { Set($0.map(\.digit)) == Set(0...9) }) else {
+            throw KeypadThemeError.unavailable("No complete 0–9 keypad set is currently installed.")
+        }
+        var byDigit: [Int: Data] = [:]
+        for target in complete where byDigit[target.digit] == nil {
+            byDigit[target.digit] = try ThemeImages.thumbnail(target.bytes)
+        }
+        return try (0...9).map { digit in
+            guard let data = byDigit[digit] else { throw KeypadThemeError.invalidImages }
+            return data
+        }
+    }
+
     private struct Name {
         let digit: Int
         let group: String

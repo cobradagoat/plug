@@ -90,7 +90,7 @@ enum PlugLocalization {
 enum PlugTool: String, CaseIterable, Identifiable {
     case liquidGlass, iconThemer, passcodeTheme, liveWallpapers, welcomeWidget, statusBar
     case mobileGestalt, springboard, customKeys, certificateLists
-    case backupCenter, settings
+    case themePacks, homePreview, preflight, backupCenter, settings
 
     var id: String { rawValue }
 
@@ -106,6 +106,9 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .springboard: return "SpringBoard"
         case .customKeys: return "Custom Keys"
         case .certificateLists: return "Certificate Blacklists"
+        case .themePacks: return "Theme Packs"
+        case .homePreview: return "Home Preview"
+        case .preflight: return "Pre-flight Check"
         case .backupCenter: return "Backup & Restore"
         case .settings: return "Settings"
         }
@@ -123,6 +126,9 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .springboard: return "Recipes & preferences"
         case .customKeys: return "Any key · any domain"
         case .certificateLists: return "MobileIdentityData presets"
+        case .themePacks: return ".plugtheme bundles · share & import"
+        case .homePreview: return "Mock Home Screen with icons + widget"
+        case .preflight: return "Checks, diagnostics export"
         case .backupCenter: return "Profiles, backups, restore options"
         case .settings: return "Respring, language, safety"
         }
@@ -140,6 +146,9 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .springboard: return "square.grid.2x2.fill"
         case .customKeys: return "keyboard"
         case .certificateLists: return "checkmark.seal.fill"
+        case .themePacks: return "shippingbox.fill"
+        case .homePreview: return "iphone"
+        case .preflight: return "checklist"
         case .backupCenter: return "externaldrive.fill.badge.timemachine"
         case .settings: return "gearshape.fill"
         }
@@ -157,6 +166,9 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .springboard: return Plug.accent
         case .customKeys: return Plug.cyan
         case .certificateLists: return Plug.orange
+        case .themePacks: return Plug.purple
+        case .homePreview: return Plug.blue
+        case .preflight: return Plug.green
         case .backupCenter: return Plug.green
         case .settings: return .gray
         }
@@ -179,6 +191,9 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .springboard: SpringboardToolsView()
         case .customKeys: CustomKeysView()
         case .certificateLists: BlacklistView()
+        case .themePacks: ThemePackView()
+        case .homePreview: HomeScreenPreviewView()
+        case .preflight: PreflightView()
         case .backupCenter: BackupCenterView()
         case .settings: PlugSettingsView()
         }
@@ -192,6 +207,11 @@ struct PlugSettingsView: View {
     @AppStorage("autoRespring") private var autoRespring = true
     @AppStorage("promptBeforeRespring") private var promptBeforeRespring = true
     @AppStorage(PlugLocalization.languageKey) private var language = "system"
+    @AppStorage("plug.appearance") private var appearance = "dark"
+    @AppStorage("plug.accent") private var accentID = "blue"
+    @AppStorage("plug.haptics") private var haptics = true
+    @AppStorage("showHomeSupport") private var showHomeSupport = true
+    @AppStorage("showHomeActivity") private var showHomeActivity = true
     @State private var confirmPanic = false
 
     private var version: String {
@@ -202,6 +222,45 @@ struct PlugSettingsView: View {
 
     var body: some View {
         List {
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    Text("System").tag("system")
+                    Text("Dark").tag("dark")
+                    Text("Light").tag("light")
+                }
+                HStack(spacing: 12) {
+                    Text("Accent")
+                    Spacer()
+                    ForEach(Plug.accentOptions, id: \.id) { option in
+                        Button {
+                            accentID = option.id
+                        } label: {
+                            Circle()
+                                .fill(Color(hex: option.hex))
+                                .frame(width: 26, height: 26)
+                                .overlay(
+                                    Circle().stroke(Color.white, lineWidth: accentID == option.id ? 2.5 : 0)
+                                )
+                                .overlay(
+                                    Circle().stroke(Color.primary.opacity(0.15), lineWidth: 0.5)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.name)
+                    }
+                }
+                Toggle("Haptic feedback", isOn: $haptics)
+            } header: {
+                Text("Appearance")
+            }
+
+            Section {
+                Toggle("Show iOS Support matrix on Home", isOn: $showHomeSupport)
+                Toggle("Show Activity on Home", isOn: $showHomeActivity)
+            } header: {
+                Text("Home Layout")
+            }
+
             Section {
                 Toggle(L("Auto respring after applying"), isOn: $autoRespring)
                 Toggle(L("Ask before respringing"), isOn: $promptBeforeRespring)
@@ -231,6 +290,11 @@ struct PlugSettingsView: View {
                     LabeledIcon(icon: "lock.open.fill", title: L("Escape Chain"), tint: Plug.orange)
                 }
                 .buttonStyle(.plain)
+                NavigationLink {
+                    PreflightView()
+                } label: {
+                    LabeledIcon(icon: "checklist", title: "Pre-flight Check", tint: Plug.green)
+                }
                 NavigationLink {
                     BackupCenterView()
                 } label: {

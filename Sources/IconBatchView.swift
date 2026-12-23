@@ -415,6 +415,11 @@ struct IconBatchView: View {
             }
         }
         .padding(.vertical, 4)
+        .contextMenu {
+            Link(destination: URL(string: "https://github.com/jaycetheog081-ux/iconlibrary/issues/new?title=Broken%20theme")!) {
+                Label("Report Broken Theme", systemImage: "exclamationmark.bubble")
+            }
+        }
     }
 
     private var canApplyPending: Bool {

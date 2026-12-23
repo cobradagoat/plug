@@ -493,6 +493,11 @@ struct PasscodeThemeView: View {
             }
         }
         .padding(.vertical, 3)
+        .contextMenu {
+            Link(destination: URL(string: "https://github.com/leminlimez/Cowabunga-explore-repo/issues/new?title=Broken%20passcode%20theme")!) {
+                Label("Report Broken Theme", systemImage: "exclamationmark.bubble")
+            }
+        }
     }
 
     private func loadCommunity() async {
@@ -508,10 +513,32 @@ struct PasscodeThemeView: View {
                 throw URLError(.badServerResponse)
             }
             communityThemes = try JSONDecoder().decode([CommunityPasscodeTheme].self, from: data)
+            cacheWrite("passcode-themes.json", data: data)
         } catch {
-            communityError = "Could not load community passcode themes: \(error.localizedDescription)"
+            if let cached = cacheRead("passcode-themes.json"),
+               let saved = try? JSONDecoder().decode([CommunityPasscodeTheme].self, from: cached) {
+                communityThemes = saved
+                communityError = "Offline cache: \(error.localizedDescription)"
+            } else {
+                communityError = "Could not load community passcode themes: \(error.localizedDescription)"
+            }
         }
         communityLoading = false
+    }
+
+    private func cacheDirectory() -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Plug/Cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func cacheWrite(_ name: String, data: Data) {
+        try? data.write(to: cacheDirectory().appendingPathComponent(name), options: .atomic)
+    }
+
+    private func cacheRead(_ name: String) -> Data? {
+        try? Data(contentsOf: cacheDirectory().appendingPathComponent(name))
     }
 
     private func downloadCommunity(_ theme: CommunityPasscodeTheme) async {

@@ -3,6 +3,9 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var model: PlugModel
     @StateObject private var iconTheme = IconThemeModel()
+    @AppStorage("plug.accent") private var accentID = "blue"
+    @AppStorage("plug.onboarded") private var onboarded = false
+    @State private var showOnboarding = false
     @State private var selection = 0
 
     var body: some View {
@@ -24,28 +27,50 @@ struct ContentView: View {
                 .tag(3)
         }
         .tint(Plug.accent)
+        .id(accentID)
         .environmentObject(iconTheme)
+        .sheet(isPresented: $showOnboarding) {
+            OnboardingView {
+                onboarded = true
+                showOnboarding = false
+            }
+            .environmentObject(model)
+            .interactiveDismissDisabled()
+        }
+        .onAppear {
+            if !onboarded { showOnboarding = true }
+        }
         .task {
             model.autoOpenIfNeeded()
         }
         .onOpenURL { url in
             model.handleOpenURL(url)
         }
+        .onChange(of: model.selectionRequest) { _, request in
+            if let request {
+                selection = request
+                model.selectionRequest = nil
+            }
+        }
+        .sheet(item: $model.routeTool) { tool in
+            NavigationStack {
+                tool.destination()
+            }
+            .environmentObject(model)
+            .environmentObject(iconTheme)
+        }
         .sheet(isPresented: $model.showEscapeSheet) {
             EscapeSheet()
                 .environmentObject(model)
-                .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $model.showLog) {
             LogSheet()
                 .environmentObject(model)
-                .preferredColorScheme(.dark)
         }
         .sheet(item: $model.deepLink) { link in
             deepLinkSheet(link)
                 .environmentObject(model)
                 .environmentObject(iconTheme)
-                .preferredColorScheme(.dark)
         }
         .alert("Respring now?", isPresented: $model.showRespringPrompt) {
             Button("Respring Now") { model.acceptRespringPrompt() }
@@ -73,6 +98,10 @@ struct ContentView: View {
                 LiveWallpaperView(initialURL: link.url)
                     .environmentObject(model)
             }
+        case .themePack:
+            ThemePackImportView(url: link.url)
+                .environmentObject(model)
+                .environmentObject(iconTheme)
         case .unknown:
             NavigationStack {
                 List {
