@@ -136,7 +136,7 @@ struct HomeScreenPreviewView: View {
         var map: [UUID: UIImage] = [:]
         for record in records {
             if let data = IconThemeStore.shared.thumbnailData(for: record), let img = UIImage(data: data) {
-                map[record] = img
+                map[record.id] = img
             }
         }
         icons = map
