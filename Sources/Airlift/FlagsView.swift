@@ -33,6 +33,7 @@ struct LegacyFlagsView: View {
             flagsSection
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("Legacy Toggles")
         .searchable(text: $searchText, prompt: "Filter domain or key")
         .toolbar {

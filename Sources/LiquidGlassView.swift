@@ -16,6 +16,7 @@ struct LiquidGlassView: View {
             notesSection
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("Liquid Glass · hotd0g")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {

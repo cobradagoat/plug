@@ -62,6 +62,7 @@ struct BlacklistView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("Certificate Blacklists")
         .onAppear {
             model.refreshBlacklistStatus()

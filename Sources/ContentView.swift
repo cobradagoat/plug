@@ -6,35 +6,41 @@ struct ContentView: View {
     @State private var selection = 0
 
     var body: some View {
-        TabView(selection: $selection) {
-            HomeView()
-                .tabItem { Label("Home", systemImage: "house.fill") }
-                .tag(0)
+        ZStack(alignment: .bottom) {
+            Group {
+                switch selection {
+                case 0:
+                    HomeView()
+                        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
+                case 1:
+                    ToolsView()
+                        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
+                case 2:
+                    ExploreView()
+                        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
+                default:
+                    AirliftTabView()
+                        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
+                }
+            }
+            .environmentObject(iconTheme)
 
-            ToolsView()
-                .tabItem { Label("Tweak", systemImage: "slider.horizontal.3") }
-                .tag(1)
-
-            ExploreView()
-                .tabItem { Label("Presets", systemImage: "wand.and.stars") }
-                .tag(2)
-
-            AirliftTabView()
-                .tabItem { Label("AirLift", systemImage: "antenna.radiowaves.left.and.right") }
-                .tag(3)
+            PlugTabBar(selection: $selection)
         }
         .tint(Plug.accent)
-        .environmentObject(iconTheme)
+        .background(PlugBackground())
         .task {
             model.autoOpenIfNeeded()
         }
         .sheet(isPresented: $model.showEscapeSheet) {
             EscapeSheet()
                 .environmentObject(model)
+                .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $model.showLog) {
             LogSheet()
                 .environmentObject(model)
+                .preferredColorScheme(.dark)
         }
     }
 }

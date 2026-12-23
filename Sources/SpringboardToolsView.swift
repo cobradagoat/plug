@@ -78,6 +78,7 @@ struct SpringboardToolsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("SpringBoard Tools")
         .onAppear(perform: loadDefaults)
     }

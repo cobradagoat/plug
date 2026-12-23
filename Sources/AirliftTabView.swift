@@ -6,17 +6,23 @@ struct AirliftTabView: View {
     @ObservedObject private var logs = LogCenter.shared
     @Environment(\.openURL) private var openURL
 
+    private var airliftAvailable: Bool { IOSRuntime.airliftSupport.isAvailable }
+
     var body: some View {
         NavigationStack {
             List {
+                if !airliftAvailable { patchedBanner }
                 introSection
                 deviceSection
-                presetsSection
-                legacySection
+                if airliftAvailable {
+                    presetsSection
+                    legacySection
+                }
                 actionsSection
                 supportSection
             }
             .listStyle(.insetGrouped)
+            .plugScreenBackground()
             .navigationTitle("AirLift")
             .onAppear {
                 flagsModel.refreshPairingState()
@@ -31,6 +37,30 @@ struct AirliftTabView: View {
         .environmentObject(flagsModel)
         .environmentObject(pairing)
         .environmentObject(logs)
+    }
+
+    private var patchedBanner: some View {
+        Section {
+            HStack(alignment: .top, spacing: 12) {
+                PlugIconTile(icon: "nosign", tint: Plug.red, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Text("AirLift blocked on \(IOSRuntime.versionLabel)")
+                            .font(.system(size: 15, weight: .semibold))
+                        SupportBadge(level: IOSRuntime.airliftSupport)
+                    }
+                    Text(IOSRuntime.airliftSupport.reason ?? "AirTraffic / ATAirlock escape is patched on this iOS version.")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Plug.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("FeatureFlags read/write and canary actions are disabled. Pairing and logs remain available for diagnostics.")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Plug.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 4)
+        }
     }
 
     private var introSection: some View {
@@ -161,9 +191,10 @@ struct AirliftTabView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Plug.purple)
                     .controlSize(.small)
-                    .disabled(!pairing.hasPairingFile || flagsModel.isLoading || flagsModel.isWriting || flagsModel.isTesting)
+                    .disabled(!airliftAvailable || !pairing.hasPairingFile || flagsModel.isLoading || flagsModel.isWriting || flagsModel.isTesting)
                 }
                 .padding(.vertical, 3)
+                .opacity(airliftAvailable ? 1 : 0.55)
             }
         } header: {
             Label("One-Tap FeatureFlags", systemImage: "bolt.fill")
@@ -193,6 +224,8 @@ struct AirliftTabView: View {
                     }
                 }
             }
+            .disabled(!airliftAvailable)
+            .opacity(airliftAvailable ? 1 : 0.5)
 
             NavigationLink(destination: AirliftPairingView()
                 .environmentObject(pairing)
@@ -226,7 +259,7 @@ struct AirliftTabView: View {
                 LabeledIcon(icon: "checkmark.shield.fill", title: "Canary Test", tint: Plug.orange)
             }
             .buttonStyle(.plain)
-            .disabled(!pairing.hasPairingFile || flagsModel.isLoading || flagsModel.isWriting || flagsModel.isTesting)
+            .disabled(!airliftAvailable || !pairing.hasPairingFile || flagsModel.isLoading || flagsModel.isWriting || flagsModel.isTesting)
 
             Button {
                 flagsModel.respring()
@@ -234,7 +267,7 @@ struct AirliftTabView: View {
                 LabeledIcon(icon: "arrow.triangle.2.circlepath", title: "AirLift Respring", tint: Plug.red)
             }
             .buttonStyle(.plain)
-            .disabled(!pairing.hasPairingFile || flagsModel.isLoading || flagsModel.isWriting || flagsModel.isTesting)
+            .disabled(!airliftAvailable || !pairing.hasPairingFile || flagsModel.isLoading || flagsModel.isWriting || flagsModel.isTesting)
 
             NavigationLink(destination: AirliftLogView().environmentObject(logs)) {
                 LabeledIcon(icon: "terminal.fill", title: "AirLift Log", tint: Color(uiColor: .darkGray))
@@ -264,7 +297,12 @@ struct AirliftTabView: View {
 
     private var supportSection: some View {
         Section {
-            Text("AirLift's AirTraffic / ATAirlock path is live on iOS 27.0 – 27.2 beta 2 and was fixed in iOS 27.2 beta 3. Open Apple Books once so the com.apple.atc sync path is ready.")
+            Text("AirLift's AirTraffic / ATAirlock path is live on iOS 27.0 – 27.2 beta 2 and was fixed in iOS 27.2 beta 3. Detected: \(IOSRuntime.version.displayVersionWithBuild).")
+            if let why = IOSRuntime.airliftSupport.reason {
+                Text("Blocked on this device: \(why)")
+                    .foregroundStyle(Plug.red)
+            }
+            Text("Open Apple Books once so the com.apple.atc sync path is ready.")
             Text("Read is a move-out / read-back / restore cycle and can fail on some builds. If Read fails for both plists, use Legacy Toggles → ⋯ → New empty plist or Import local plist, edit it, then Write. Write verification degrades to a warning when the read channel is unavailable.")
             Text("FeatureFlags targets: /private/var/preferences/FeatureFlags/Settings.plist and Global.plist. Backups live in Documents/PlugBackups.")
         } header: {

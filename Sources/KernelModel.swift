@@ -26,6 +26,13 @@ enum KEntry: Int, CaseIterable, Identifiable {
         case .isurface: return "CVE-2026-112477 IOSurface notify UAF chain"
         }
     }
+
+    var support: SupportLevel {
+        switch self {
+        case .ave: return IOSRuntime.aveSupport
+        default: return .available
+        }
+    }
 }
 
 enum KReadKind: Int, CaseIterable, Identifiable {
@@ -56,6 +63,15 @@ enum KReadKind: Int, CaseIterable, Identifiable {
         case .lograce: return "CVE-2026-132508 os_log shared buffer race"
         }
     }
+
+    var support: SupportLevel {
+        switch self {
+        case .ave: return IOSRuntime.aveSupport
+        case .fscomp: return IOSRuntime.fscompSupport
+        case .lograce: return IOSRuntime.lograceSupport
+        default: return .available
+        }
+    }
 }
 
 enum KWriteKind: Int, CaseIterable, Identifiable {
@@ -81,6 +97,13 @@ enum KWriteKind: Int, CaseIterable, Identifiable {
         case .ave: return "CVE-2026-112470 layer-set fill OOB"
         case .vmcopy: return "cpy_data reclaim in kalloc.256"
         case .igmp: return "CVE-2026-65350 — blocked on IGMP v3"
+        }
+    }
+
+    var support: SupportLevel {
+        switch self {
+        case .ave: return IOSRuntime.aveSupport
+        default: return .available
         }
     }
 }
@@ -128,6 +151,18 @@ final class KernelModel: ObservableObject {
 
     func open() {
         guard !running else { return }
+        if !entry.support.isAvailable {
+            lastError = "Blocked on \(IOSRuntime.versionLabel): \(entry.support.reason ?? "patched")"
+            return
+        }
+        if !kreadKind.support.isAvailable {
+            lastError = "Blocked on \(IOSRuntime.versionLabel): \(kreadKind.support.reason ?? "patched")"
+            return
+        }
+        if !kwriteKind.support.isAvailable {
+            lastError = "Blocked on \(IOSRuntime.versionLabel): \(kwriteKind.support.reason ?? "patched")"
+            return
+        }
         running = true
         lastError = ""
         let e = UInt64(entry.rawValue)

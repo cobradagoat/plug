@@ -174,6 +174,22 @@ static NSString *mdc_string_from_c(const char *s) {
     return r ?: @"";
 }
 
+// iOS 27 version gates. A patched race is never invoked, even when Auto is
+// selected or an old saved provider value asks for it.
+static BOOL mdc_os_at_least(NSInteger major, NSInteger minor) {
+    NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
+    if (os.majorVersion != major) return os.majorVersion > major;
+    return os.minorVersion >= minor;
+}
+
+static BOOL mdc_facetime_available(void) {
+    return !mdc_os_at_least(27, 2);
+}
+
+static BOOL mdc_tcc_available(void) {
+    return !mdc_os_at_least(27, 1);
+}
+
 static BOOL mdc_ensure_kamui_locked(void) {
     if (g_kamuiInited) return g_kamuiReady;
     g_kamuiInited = YES;
@@ -313,13 +329,35 @@ BOOL mdc_open(MDCEscapeProvider provider) {
         g_status.lastDetail = @"opening";
 
         if (provider == MDCEscapeProviderAuto) {
-            mdc_run_facetime_locked();
-            if (!g_status.faceTimeEscaped) mdc_run_tcc_locked();
+            if (mdc_facetime_available()) {
+                mdc_run_facetime_locked();
+            } else {
+                g_status.faceTimeTried = YES;
+                g_status.faceTimeEscaped = NO;
+                mdc_log(@"facetime skipped — patched on iOS %ld.%ld", (long)NSProcessInfo.processInfo.operatingSystemVersion.majorVersion, (long)NSProcessInfo.processInfo.operatingSystemVersion.minorVersion);
+            }
+            if (!g_status.faceTimeEscaped) {
+                if (mdc_tcc_available()) {
+                    mdc_run_tcc_locked();
+                } else {
+                    g_status.tccTried = YES;
+                    g_status.tccEscaped = NO;
+                    mdc_log(@"tcc skipped — patched on iOS %ld.%ld", (long)NSProcessInfo.processInfo.operatingSystemVersion.majorVersion, (long)NSProcessInfo.processInfo.operatingSystemVersion.minorVersion);
+                }
+            }
             if (!g_status.faceTimeEscaped && !g_status.tccEscaped) mdc_run_kamui_locked();
         } else if (provider == MDCEscapeProviderFaceTime) {
+            if (!mdc_facetime_available()) {
+                mdc_set_error_locked(@"FaceTime escape (CVE-2026-132466) is patched on iOS 27.2 and later");
+                return NO;
+            }
             mdc_run_facetime_locked();
             if (!g_status.faceTimeEscaped) mdc_run_kamui_locked();
         } else if (provider == MDCEscapeProviderTCC) {
+            if (!mdc_tcc_available()) {
+                mdc_set_error_locked(@"TCC race (CVE-2026-132413) is patched on iOS 27.1 and later");
+                return NO;
+            }
             mdc_run_tcc_locked();
             if (!g_status.tccEscaped) mdc_run_kamui_locked();
         } else if (provider == MDCEscapeProviderKAMUI) {

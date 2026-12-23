@@ -34,6 +34,7 @@ struct CustomKeysView: View {
             statusSection
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("Custom Keys")
     }
 

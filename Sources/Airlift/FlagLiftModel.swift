@@ -175,7 +175,17 @@ final class LegacyFlagsModel: ObservableObject {
 
     // MARK: - Read / write / canary / respring
 
+    private func blockIfAirliftPatched() -> Bool {
+        guard !IOSRuntime.airliftSupport.isAvailable else { return false }
+        let why = IOSRuntime.airliftSupport.reason ?? "AirLift escape is patched on this iOS"
+        errorText = "AirLift is blocked on \(IOSRuntime.versionLabel): \(why)"
+        statusText = "Blocked on \(IOSRuntime.versionLabel)."
+        LogCenter.shared.append("[AirLift] blocked on \(IOSRuntime.versionLabel): \(why)")
+        return true
+    }
+
     func readFlags() {
+        if blockIfAirliftPatched() { return }
         guard !isLoading, !isWriting else { return }
 
         do {
@@ -264,6 +274,7 @@ final class LegacyFlagsModel: ObservableObject {
     }
 
     func writeFlags() {
+        if blockIfAirliftPatched() { return }
         guard !isLoading, !isWriting else { return }
 
         do {
@@ -383,6 +394,7 @@ final class LegacyFlagsModel: ObservableObject {
     }
 
     func runCanary() {
+        if blockIfAirliftPatched() { return }
         guard !isLoading, !isWriting, !isTesting else { return }
 
         do {
@@ -464,6 +476,7 @@ final class LegacyFlagsModel: ObservableObject {
     /// writes it back. If neither read works it falls back to write-first with
     /// an empty document and says verification was skipped.
     func applyPreset(_ preset: FeatureFlagPreset) {
+        if blockIfAirliftPatched() { return }
         guard !isLoading, !isWriting, !isTesting else { return }
         do {
             let pairingPath = try requirePairingPath()

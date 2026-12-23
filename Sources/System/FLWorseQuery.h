@@ -18,6 +18,9 @@ int64_t fl_worse_query_grant(NSString *target);
 /// Human-readable reason for the last fl_worse_query_grant failure.
 NSString *fl_worse_query_status(void);
 
+/// YES when this iOS build is past the worse_query patch (27.3 beta 2+).
+BOOL fl_worse_query_patched_on_this_os(void);
+
 /// Whether the token granted by the last successful grant was read-write.
 BOOL fl_worse_query_last_readwrite(void);
 

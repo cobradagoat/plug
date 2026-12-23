@@ -69,6 +69,7 @@ struct GestaltView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("MobileGestalt")
         .onAppear(perform: loadDefaults)
     }

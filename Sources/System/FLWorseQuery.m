@@ -8,6 +8,9 @@
 #import <sys/stat.h>
 #import <unistd.h>
 #import <xpc/xpc.h>
+#include <stdlib.h>
+#import <sys/sysctl.h>
+#import "WQAccessSafety.h"
 
 typedef void *(*fl_cq_create_fn)(void);
 typedef void (*fl_cq_u64_fn)(void *, uint64_t);
@@ -34,6 +37,21 @@ NSString *fl_worse_query_status(void)
 BOOL fl_worse_query_last_readwrite(void)
 {
     return gFLWorseQueryLastRW;
+}
+
+BOOL fl_worse_query_patched_on_this_os(void)
+{
+    size_t size = 0;
+    if (sysctlbyname("kern.osversion", NULL, &size, NULL, 0) != 0 || size == 0) return NO;
+    char *buffer = calloc(1, size + 1);
+    if (!buffer) return NO;
+    BOOL patched = NO;
+    if (sysctlbyname("kern.osversion", buffer, &size, NULL, 0) == 0) {
+        NSString *build = [NSString stringWithUTF8String:buffer];
+        if (build) patched = WQWorseQueryPatchedBuild(build);
+    }
+    free(buffer);
+    return patched;
 }
 
 static BOOL fl_token_is_rw(const char *token)
@@ -249,8 +267,27 @@ static int64_t fl_try_swap(NSString *group, NSString *root, NSString *target, NS
     return handle;
 }
 
+static NSString *fl_os_build(void)
+{
+    size_t size = 0;
+    if (sysctlbyname("kern.osversion", NULL, &size, NULL, 0) != 0 || size == 0) return @"";
+    char *buffer = calloc(1, size + 1);
+    if (!buffer) return @"";
+    NSString *result = @"";
+    if (sysctlbyname("kern.osversion", buffer, &size, NULL, 0) == 0) {
+        result = [NSString stringWithUTF8String:buffer] ?: @"";
+    }
+    free(buffer);
+    return result;
+}
+
 int64_t fl_worse_query_grant(NSString *targetPath)
 {
+    NSString *build = fl_os_build();
+    if (WQWorseQueryPatchedBuild(build)) {
+        fl_set_status([NSString stringWithFormat:@"patched on this iOS build (%@); skipped", build]);
+        return -20;
+    }
     NSString *target = fl_canonical(targetPath);
     struct stat st;
     if (lstat(target.fileSystemRepresentation, &st) != 0) {

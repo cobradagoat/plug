@@ -2,12 +2,15 @@ import Foundation
 
 enum AirliftError: LocalizedError {
     case noPairingFile
+    case escapePatched(String)
     case callFailed(operation: String, message: String)
 
     var errorDescription: String? {
         switch self {
         case .noPairingFile:
             return "No pairing file. Pair this device in the On-Device Pairing or import a pairing file first."
+        case .escapePatched(let why):
+            return "AirLift is blocked on \(IOSRuntime.versionLabel): \(why)"
         case let .callFailed(operation, message):
             return "AirLift \(operation) failed: \(message)"
         }
@@ -91,6 +94,9 @@ final class AirliftClient {
 
     /// Read one absolute iOS file through the AirTraffic escape.
     func readFile(pairingPath: String, iosPath: String, log: ((String) -> Void)? = nil) throws -> Data {
+        guard IOSRuntime.airliftSupport.isAvailable else {
+            throw AirliftError.escapePatched(IOSRuntime.airliftSupport.reason ?? "escape is patched on this iOS")
+        }
         var outData: UnsafeMutablePointer<UInt8>?
         var outLen: Int = 0
         var outError: UnsafeMutablePointer<CChar>?
@@ -134,6 +140,9 @@ final class AirliftClient {
         targetDir: String,
         log: ((String) -> Void)? = nil
     ) throws {
+        guard IOSRuntime.airliftSupport.isAvailable else {
+            throw AirliftError.escapePatched(IOSRuntime.airliftSupport.reason ?? "escape is patched on this iOS")
+        }
         var outError: UnsafeMutablePointer<CChar>?
 
         let rc: Int32 = withLogContext(log) { callback, ctx in
@@ -165,6 +174,9 @@ final class AirliftClient {
     /// Run AirLift's built-in canary: create a random file in `targetDir`, read it back, remove it.
     /// Returns the Rust JSON result. Throws when the canary was not recovered.
     func runCanary(pairingPath: String, targetDirectory: String, log: ((String) -> Void)? = nil) throws -> String {
+        guard IOSRuntime.airliftSupport.isAvailable else {
+            throw AirliftError.escapePatched(IOSRuntime.airliftSupport.reason ?? "escape is patched on this iOS")
+        }
         var outJSON: UnsafeMutablePointer<CChar>?
         var outError: UnsafeMutablePointer<CChar>?
 

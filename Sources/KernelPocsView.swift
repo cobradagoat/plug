@@ -10,6 +10,22 @@ struct KernelPocsView: View {
         List {
             Section {
                 HStack(spacing: 10) {
+                    PlugIconTile(icon: "iphone.gen3", tint: Plug.accent, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(IOSRuntime.version.displayVersionWithBuild)
+                            .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        Text("Version-gated kernel backends are refused before kopen runs.")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+            } header: {
+                Label("Runtime", systemImage: "shield.lefthalf.filled")
+            }
+
+            Section {
+                HStack(spacing: 10) {
                     Circle()
                         .fill(kernel.opened ? Plug.green : (kernel.running ? Plug.orange : Plug.red))
                         .frame(width: 9, height: 9)
@@ -72,6 +88,10 @@ struct KernelPocsView: View {
                 Text("\(kernel.entry.detail)\n\(kernel.kreadKind.detail)\n\(kernel.kwriteKind.detail)")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+
+                backendStatus("Entry", title: kernel.entry.title, support: kernel.entry.support)
+                backendStatus("Kread", title: kernel.kreadKind.title, support: kernel.kreadKind.support)
+                backendStatus("Kwrite", title: kernel.kwriteKind.title, support: kernel.kwriteKind.support)
             } header: {
                 Label("Backends", systemImage: "slider.horizontal.3")
             }
@@ -139,7 +159,31 @@ struct KernelPocsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle("Kernel & PoCs")
+    }
+
+    private func backendStatus(_ label: String, title: String, support: SupportLevel) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(label.uppercased())
+                .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 46, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    SupportBadge(level: support)
+                }
+                if let why = support.reason {
+                    Text(why)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Plug.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private func pocRow(_ tag: String, _ text: String, _ color: Color) -> some View {

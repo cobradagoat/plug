@@ -178,6 +178,7 @@ struct IconBatchView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .plugScreenBackground()
         .navigationTitle(L("Icon Themes"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

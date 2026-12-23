@@ -22,11 +22,33 @@ enum PlugEscapeChoice: Int, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .auto: return "FaceTime race → TCC race → KAMUI class-7 extension"
+        case .auto: return PlugEscapeChoice.autoChainDescription
         case .facetime: return "CVE-2026-132466 path, KAMUI fallback"
         case .tcc: return "CVE-2026-132413 path, KAMUI fallback"
         case .kamui: return "MCM part-directory symlink extension"
         }
+    }
+
+    var support: SupportLevel {
+        switch self {
+        case .auto: return IOSRuntime.autoEscapeSupport
+        case .facetime: return IOSRuntime.faceTimeSupport
+        case .tcc: return IOSRuntime.tccSupport
+        case .kamui: return IOSRuntime.kamuiSupport
+        }
+    }
+
+    var isAvailableOnThisOS: Bool { support.isAvailable }
+
+    static var autoChainDescription: String {
+        var parts: [String] = []
+        if IOSRuntime.faceTimeSupport.isAvailable { parts.append("FaceTime race") }
+        if IOSRuntime.tccSupport.isAvailable { parts.append("TCC race") }
+        if IOSRuntime.kamuiSupport.isAvailable { parts.append("KAMUI class-7 extension") }
+        if parts.isEmpty { return "No escape is available on \(IOSRuntime.versionLabel)" }
+        let skipped = IOSRuntime.blockedMechanismSummary.filter { $0 == .facetime || $0 == .tcc }
+        let suffix = skipped.isEmpty ? "" : " · skipped: " + skipped.map { "\($0.title) (patched)" }.joined(separator: ", ")
+        return parts.joined(separator: " → ") + suffix
     }
 }
 
@@ -486,9 +508,10 @@ final class PlugModel: ObservableObject {
         return Data(xml.utf8)
     }()
 
-    var canEditBlacklists: Bool { escapeActive || airliftPaired }
+    var canEditBlacklists: Bool { escapeActive || (airliftPaired && IOSRuntime.airliftSupport.isAvailable) }
 
     private func pairingPathIfPresent() -> String? {
+        guard IOSRuntime.airliftSupport.isAvailable else { return nil }
         let path = PairingController.pairingFilePath()
         let attrs = try? FileManager.default.attributesOfItem(atPath: path)
         let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
@@ -513,7 +536,14 @@ final class PlugModel: ObservableObject {
             }
         })
         let saved = UserDefaults.standard.integer(forKey: "plug.preferredEscape")
-        preferredEscape = PlugEscapeChoice(rawValue: saved) ?? .auto
+        let restored = PlugEscapeChoice(rawValue: saved) ?? .auto
+        if restored.isAvailableOnThisOS {
+            preferredEscape = restored
+        } else {
+            preferredEscape = .auto
+            UserDefaults.standard.set(PlugEscapeChoice.auto.rawValue, forKey: "plug.preferredEscape")
+            appendLog("[runtime] \(IOSRuntime.versionBuildLabel) · \(restored.title) is unavailable: \(restored.support.reason ?? "blocked")")
+        }
     }
 
     // MARK: Logging
@@ -545,6 +575,11 @@ final class PlugModel: ObservableObject {
     }
 
     func setPreferredEscape(_ choice: PlugEscapeChoice) {
+        guard choice.isAvailableOnThisOS else {
+            escapeError = "\(choice.title) blocked: \(choice.support.reason ?? "patched on \(IOSRuntime.versionLabel)")"
+            appendLog("[runtime] blocked provider \(choice.title) on \(IOSRuntime.versionLabel)")
+            return
+        }
         preferredEscape = choice
         UserDefaults.standard.set(choice.rawValue, forKey: "plug.preferredEscape")
     }
@@ -552,12 +587,19 @@ final class PlugModel: ObservableObject {
     func openEscape(_ choice: PlugEscapeChoice? = nil) {
         let selected = choice ?? preferredEscape
         guard !escapeBusy else { return }
+        guard selected.isAvailableOnThisOS else {
+            let why = selected.support.reason ?? "patched on \(IOSRuntime.versionLabel)"
+            escapeError = "\(selected.title) is blocked on \(IOSRuntime.versionLabel): \(why)"
+            lastMessage = escapeError
+            appendLog("[runtime] refused \(selected.title): \(why)")
+            return
+        }
         if selected != preferredEscape { setPreferredEscape(selected) }
 
         escapeBusy = true
         escapeError = ""
-        lastMessage = "Opening MDC via \(selected.title)…"
-        appendLog("[plug] mdc_open(\(selected.title))")
+        lastMessage = "Opening MDC via \(selected.title) on \(IOSRuntime.versionLabel)…"
+        appendLog("[plug] mdc_open(\(selected.title)) · \(IOSRuntime.versionBuildLabel)")
 
         let raw = MDCEscapeProvider(rawValue: selected.rawValue) ?? .auto
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -778,23 +820,35 @@ final class PlugModel: ObservableObject {
     private func ensureMobileGestaltAccess() -> String? {
         if mgGrantHandle >= 0 { return mgGrantRoute }
 
-        let wq = fl_worse_query_grant(mgDirectory)
-        if wq >= 0 {
-            mgGrantHandle = wq
-            mgGrantRoute = "worse_query"
-            appendLog("[gestalt] grant via worse_query (handle \(wq))")
-            return mgGrantRoute
+        var wqStatus = "skipped"
+        if IOSRuntime.worseQuerySupport.isAvailable {
+            let wq = fl_worse_query_grant(mgDirectory)
+            if wq >= 0 {
+                mgGrantHandle = wq
+                mgGrantRoute = "worse_query"
+                appendLog("[gestalt] grant via worse_query (handle \(wq))")
+                return mgGrantRoute
+            }
+            wqStatus = fl_worse_query_status()
+        } else {
+            wqStatus = IOSRuntime.worseQuerySupport.reason ?? "patched on \(IOSRuntime.versionLabel)"
+            appendLog("[gestalt] worse_query skipped: \(wqStatus)")
         }
-        let wqStatus = fl_worse_query_status()
 
-        let hd = wq_hotdog_token(mgDirectory)
-        if hd >= 0 {
-            mgGrantHandle = hd
-            mgGrantRoute = "hotd0g"
-            appendLog("[gestalt] grant via hotd0g (handle \(hd))")
-            return mgGrantRoute
+        var hdStatus = "skipped"
+        if IOSRuntime.hotdogSupport.isAvailable {
+            let hd = wq_hotdog_token(mgDirectory)
+            if hd >= 0 {
+                mgGrantHandle = hd
+                mgGrantRoute = "hotd0g"
+                appendLog("[gestalt] grant via hotd0g (handle \(hd))")
+                return mgGrantRoute
+            }
+            hdStatus = wq_hotdog_status()
+        } else {
+            hdStatus = IOSRuntime.hotdogSupport.reason ?? "unsupported on \(IOSRuntime.versionLabel)"
+            appendLog("[gestalt] hotd0g skipped: \(hdStatus)")
         }
-        let hdStatus = wq_hotdog_status()
         mgLastError = "worse_query: \(wqStatus) · hotd0g: \(hdStatus)"
         appendLog("[gestalt] worse_query and hotd0g both refused: \(mgLastError)")
         return nil

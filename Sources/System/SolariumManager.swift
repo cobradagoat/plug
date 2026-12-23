@@ -558,35 +558,49 @@ final class SolariumManager: ObservableObject {
         // read-write without the user picking a folder. worse_query's class-7
         // token does not reliably cover Library/Preferences or Managed
         // Preferences, and MDC/KAMUI is MCM-only, so both are fallbacks.
-        let hdHandle = wq_hotdog_token(root)
-        if hdHandle >= 0 && wq_hotdog_last_token_readwrite() {
-            lock.lock()
-            grantHandles[root] = hdHandle
-            mdcFallbackRoots.remove(root)
-            lock.unlock()
-            LogCenter.shared.append("[Solarium] hotd0g RW granted \(root) (handle \(hdHandle))")
-            return
+        var hdHandle: Int64 = -1
+        var hdStatus = "skipped"
+        var identity: String?
+        if IOSRuntime.hotdogSupport.isAvailable {
+            hdHandle = wq_hotdog_token(root)
+            if hdHandle >= 0 && wq_hotdog_last_token_readwrite() {
+                lock.lock()
+                grantHandles[root] = hdHandle
+                mdcFallbackRoots.remove(root)
+                lock.unlock()
+                LogCenter.shared.append("[Solarium] hotd0g RW granted \(root) (handle \(hdHandle))")
+                return
+            }
+            if hdHandle >= 0 { releaseHandle(hdHandle) }
+            hdStatus = wq_hotdog_status()
+            identity = wq_hotdog_identity_problem()
+        } else {
+            hdStatus = IOSRuntime.hotdogSupport.reason ?? "unsupported on \(IOSRuntime.versionLabel)"
+            LogCenter.shared.append("[Solarium] hotd0g skipped: \(hdStatus)")
         }
         let hdRW = hdHandle >= 0 ? wq_hotdog_last_token_readwrite() : false
-        if hdHandle >= 0 { releaseHandle(hdHandle) }
-        let hdStatus = wq_hotdog_status()
-        let identity = wq_hotdog_identity_problem()
 
-        // worse_query: App Group token, no carrier. Keep as second route.
-        let wqHandle = fl_worse_query_grant(root)
-        if wqHandle >= 0 && fl_worse_query_last_readwrite() {
-            lock.lock()
-            grantHandles[root] = wqHandle
-            mdcFallbackRoots.remove(root)
-            lock.unlock()
-            LogCenter.shared.append("[Solarium] worse_query RW granted \(root) (handle \(wqHandle))")
-            return
+        // worse_query: App Group token, no carrier. Keep as second route when live.
+        var wqDetail = "skipped"
+        if IOSRuntime.worseQuerySupport.isAvailable {
+            let wqHandle = fl_worse_query_grant(root)
+            if wqHandle >= 0 && fl_worse_query_last_readwrite() {
+                lock.lock()
+                grantHandles[root] = wqHandle
+                mdcFallbackRoots.remove(root)
+                lock.unlock()
+                LogCenter.shared.append("[Solarium] worse_query RW granted \(root) (handle \(wqHandle))")
+                return
+            }
+            if wqHandle >= 0 { releaseHandle(wqHandle) }
+            wqDetail = fl_worse_query_status()
+        } else {
+            wqDetail = IOSRuntime.worseQuerySupport.reason ?? "patched on \(IOSRuntime.versionLabel)"
+            LogCenter.shared.append("[Solarium] worse_query skipped: \(wqDetail)")
         }
-        if wqHandle >= 0 { releaseHandle(wqHandle) }
-        let wqDetail = fl_worse_query_status()
 
-        // AirLift AirTraffic channel: arbitrary path read/write when paired.
-        let airliftReady = airliftPairingPath() != nil
+        // AirLift AirTraffic channel: arbitrary path read/write when paired and not patched.
+        let airliftReady = IOSRuntime.airliftSupport.isAvailable && airliftPairingPath() != nil
         let mdcOpen = mdc_status().active
         if airliftReady || mdcOpen {
             lock.lock()
@@ -626,6 +640,7 @@ final class SolariumManager: ObservableObject {
     }
 
     private func readViaAirlift(path: String) -> Data? {
+        guard IOSRuntime.airliftSupport.isAvailable else { return nil }
         guard let pairing = airliftPairingPath() else { return nil }
         do {
             let data = try AirliftClient.shared.readFile(pairingPath: pairing, iosPath: path, log: nil)
@@ -638,6 +653,7 @@ final class SolariumManager: ObservableObject {
     }
 
     private func writeViaAirlift(data: Data, to path: String) -> Bool {
+        guard IOSRuntime.airliftSupport.isAvailable else { return false }
         guard let pairing = airliftPairingPath() else { return false }
         let fm = FileManager.default
         let stage = fm.temporaryDirectory.appendingPathComponent("plug-solarium-\(UUID().uuidString)", isDirectory: true)
