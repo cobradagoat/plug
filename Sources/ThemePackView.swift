@@ -102,6 +102,11 @@ struct ThemePackView: View {
     @State private var includeWallpapers = true
     @State private var message = ""
     @State private var working = false
+    @State private var packURL = ""
+    @State private var communityPacks: [CommunityPackItem] = []
+    @State private var loadingPacks = false
+    @State private var packsError: String?
+    @State private var showQR = false
 
     private var iconCount: Int { (try? IconThemeStore.shared.readRecords().count) ?? 0 }
     private var passcodeAvailable: Bool { KeypadThemeStore.shared.hasBackup }
@@ -141,6 +146,80 @@ struct ThemePackView: View {
             }
 
             Section {
+                TextField("Paste .plugtheme URL", text: $packURL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                Button {
+                    downloadPackFromURL()
+                } label: {
+                    Label("Download & Import from URL", systemImage: "link")
+                }
+                .disabled(working || packURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button {
+                    showQR = true
+                } label: {
+                    Label("Show QR Code", systemImage: "qrcode")
+                }
+            } header: {
+                Text("From URL")
+            }
+
+            Section {
+                if loadingPacks && communityPacks.isEmpty {
+                    HStack(spacing: 10) { ProgressView(); Text("Loading community packs…").foregroundStyle(.secondary) }
+                } else if let packsError, communityPacks.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(packsError).font(.caption).foregroundStyle(Plug.red)
+                        Button("Retry") { Task { await loadCommunityPacks() } }
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
+                } else if communityPacks.isEmpty {
+                    Text("No community theme packs yet.").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    ForEach(communityPacks) { pack in
+                        HStack(alignment: .top, spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .secondarySystemFill))
+                                if let url = URL(string: pack.previewURLString) {
+                                    AsyncImage(url: url) { phase in
+                                        switch phase {
+                                        case .success(let image): image.resizable().scaledToFill()
+                                        default: Image(systemName: "shippingbox.fill").foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(width: 52, height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(pack.name).font(.subheadline.weight(.semibold))
+                                Text("by \(pack.author)").font(.caption).foregroundStyle(.secondary)
+                                if let d = pack.description, !d.isEmpty {
+                                    Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            Button("Get") { downloadCommunityPack(pack) }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .disabled(working)
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Community Theme Packs")
+                    Spacer()
+                    Button { Task { await loadCommunityPacks() } } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless)
+                        .disabled(loadingPacks)
+                }
+            } footer: {
+                Text("Live from jaycetheog081-ux.github.io/iconlibrary/packs.json.")
+            }
+
+            Section {
                 Button {
                     buildAndShare()
                 } label: {
@@ -173,6 +252,13 @@ struct ThemePackView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if author.isEmpty { author = "Plug user" }
+            if communityPacks.isEmpty { Task { await loadCommunityPacks() } }
+        }
+        .sheet(isPresented: $showQR) {
+            NavigationStack {
+                QRCodeView(text: "plug://theme/community", title: "Theme Packs QR")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showQR = false } } }
+            }
         }
     }
 
@@ -266,6 +352,79 @@ struct ThemePackView: View {
                 await MainActor.run {
                     working = false
                     message = "Could not write theme pack: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func loadCommunityPacks() async {
+        guard !loadingPacks else { return }
+        loadingPacks = true
+        packsError = nil
+        do {
+            guard let url = URL(string: "https://jaycetheog081-ux.github.io/iconlibrary/packs.json") else { throw URLError(.badURL) }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
+            let base = "https://jaycetheog081-ux.github.io/iconlibrary/"
+            let items = try JSONDecoder().decode([CommunityPackItem].self, from: data)
+            communityPacks = items.map { var c = $0; c.base = base; return c }
+        } catch {
+            packsError = "Could not load community packs: \(error.localizedDescription)"
+        }
+        loadingPacks = false
+    }
+
+    private func downloadCommunityPack(_ pack: CommunityPackItem) {
+        guard !working, let url = URL(string: pack.resolvedFile) else { return }
+        working = true
+        message = ""
+        Task {
+            do {
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
+                let name = (pack.file as NSString).lastPathComponent
+                let dest = FileManager.default.temporaryDirectory.appendingPathComponent(name.isEmpty ? "pack.plugtheme" : name)
+                try data.write(to: dest, options: .atomic)
+                await MainActor.run {
+                    working = false
+                    model.handleOpenURL(dest)
+                }
+            } catch {
+                await MainActor.run {
+                    working = false
+                    message = "Download failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func downloadPackFromURL() {
+        let text = packURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text) else { message = "Enter a valid URL."; return }
+        working = true
+        message = ""
+        Task {
+            do {
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
+                var name = url.lastPathComponent
+                if !name.lowercased().hasSuffix(".plugtheme") { name = "Downloaded.plugtheme" }
+                let dest = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+                try data.write(to: dest, options: .atomic)
+                await MainActor.run {
+                    working = false
+                    model.handleOpenURL(dest)
+                }
+            } catch {
+                await MainActor.run {
+                    working = false
+                    message = "Download failed: \(error.localizedDescription)"
                 }
             }
         }
@@ -440,5 +599,21 @@ struct ThemePackImportView: View {
             }
         }
         status = "Staged \(count) wallpaper(s). Open Live Wallpapers to apply them."
+    }
+}
+
+
+struct CommunityPackItem: Identifiable, Decodable {
+    let id: String
+    let name: String
+    let author: String
+    let description: String?
+    let file: String
+    let preview: String?
+    var base: String = "https://jaycetheog081-ux.github.io/iconlibrary/"
+    var resolvedFile: String { file.hasPrefix("http") ? file : base + file }
+    var previewURLString: String {
+        guard let preview, !preview.isEmpty else { return "" }
+        return preview.hasPrefix("http") ? preview : base + preview
     }
 }

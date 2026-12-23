@@ -20,6 +20,12 @@ struct HomeView: View {
         return PlugTool.allCases.filter { $0.keywords.contains(q) || $0.title.lowercased().contains(q) || $0.subtitle.lowercased().contains(q) }
     }
 
+    private var filteredTweaks: [PlugTweakHit] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard q.count >= 2 else { return [] }
+        return PlugTweakHit.all.filter { $0.searchText.contains(q) }.prefix(12).map { $0 }
+    }
+
     private var pinnedTools: [PlugTool] {
         PlugTool.allCases.filter { model.isFavorite($0.id) }
     }
@@ -264,11 +270,20 @@ struct HomeView: View {
 
     private var searchSection: some View {
         Section {
-            if filteredTools.isEmpty {
+            if filteredTools.isEmpty && filteredTweaks.isEmpty {
                 ContentUnavailableView.search(text: query)
             } else {
                 ForEach(filteredTools) { tool in
                     toolRow(tool)
+                }
+            }
+            if !filteredTweaks.isEmpty {
+                ForEach(filteredTweaks) { hit in
+                    NavigationLink {
+                        hit.tool.destination()
+                    } label: {
+                        LabeledIcon(icon: hit.tool.icon, title: hit.title, tint: hit.tool.tint)
+                    }
                 }
             }
         } header: {
@@ -341,4 +356,33 @@ struct HomeView: View {
             }
         }
     }
+}
+
+
+struct PlugTweakHit: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let tool: PlugTool
+    var searchText: String { "\(title) \(subtitle) \(tool.title)".lowercased() }
+
+    static let all: [PlugTweakHit] = {
+        var out: [PlugTweakHit] = []
+        for toggle in SolariumManager.toggles {
+            out.append(PlugTweakHit(id: "lg-\(toggle.id)", title: toggle.title, subtitle: toggle.detail, tool: .liquidGlass))
+        }
+        for tweak in GestaltTweak.allCases {
+            out.append(PlugTweakHit(id: "gestalt-\(tweak.rawValue)", title: tweak.title, subtitle: tweak.detail, tool: .mobileGestalt))
+        }
+        for pref in SpringboardPref.allCases {
+            out.append(PlugTweakHit(id: "pref-\(pref.rawValue)", title: pref.title, subtitle: pref.detail, tool: .springboard))
+        }
+        for tweak in SpringboardTweak.allCases {
+            out.append(PlugTweakHit(id: "sb-\(tweak.rawValue)", title: tweak.title, subtitle: tweak.detail, tool: .springboard))
+        }
+        for tweak in StatusBarTweak.allCases {
+            out.append(PlugTweakHit(id: "status-\(tweak.rawValue)", title: tweak.title, subtitle: tweak.detail, tool: .statusBar))
+        }
+        return out
+    }()
 }

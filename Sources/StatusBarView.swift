@@ -47,6 +47,18 @@ struct StatusBarView: View {
                 Text("Some keys are best-effort and may vary by iOS build. Single-tap Control Center and battery percentage are the most reliable on iOS 27.")
             }
 
+            Section {
+                NavigationLink {
+                    StatusBarOverridesView()
+                } label: {
+                    LabeledIcon(icon: "antenna.radiowaves.left.and.right", title: "Carrier & Status Overrides", tint: Plug.orange)
+                }
+            } header: {
+                Text("Advanced")
+            } footer: {
+                Text("Override carrier names, status bar text, battery/Wi-Fi values and hide status icons via StatusBarOverrides.archive.")
+            }
+
             Section("Status") {
                 HStack(alignment: .top, spacing: 10) {
                     if model.busy { ProgressView() }

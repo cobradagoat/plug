@@ -265,6 +265,17 @@ struct IconBatchView: View {
         }
 
         if !model.pendingIcons.isEmpty {
+            if model.pendingIcons.contains(where: { !IconLayout.validBundleID($0.bundleID) }) {
+                Section {
+                    Button {
+                        Task { await model.autoMatchPendingToInstalledApps() }
+                    } label: {
+                        Label(L("Auto-match target apps from Home Screen"), systemImage: "wand.and.stars")
+                    }
+                } footer: {
+                    Text(L("Fills empty Bundle IDs by matching icon titles to installed Home Screen app names."))
+                }
+            }
             Section {
                 ForEach(Array(model.pendingIcons.enumerated()), id: \.element.id) { pair in
                     pendingRow(index: pair.offset)

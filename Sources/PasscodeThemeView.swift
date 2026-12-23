@@ -27,6 +27,7 @@ struct PasscodeThemeView: View {
     @State private var communityLoading = false
     @State private var communityError: String?
     @State private var downloadingTheme: String?
+    @State private var savedThemes: [URL] = []
 
     @State private var digits: [Data] = []
     @State private var themeName = ""
@@ -67,6 +68,7 @@ struct PasscodeThemeView: View {
                 importSection
                 if !digits.isEmpty { previewSection }
                 actionSection
+                if !savedThemes.isEmpty { savedSection }
                 if !logLines.isEmpty { logSection }
             } else {
                 communitySection
@@ -78,6 +80,7 @@ struct PasscodeThemeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             refreshKeypad()
+            reloadSavedThemes()
             if let initialURL, !didHandleInitial {
                 didHandleInitial = true
                 loadPasscode(initialURL)
@@ -250,6 +253,13 @@ struct PasscodeThemeView: View {
             .buttonStyle(.borderedProminent)
             .disabled(!canApply)
 
+            Button {
+                exportCurrentKeypad()
+            } label: {
+                Label("Export Current Keypad (.passthm)", systemImage: "square.and.arrow.up")
+            }
+            .disabled(busy)
+
             if snapshot?.hasBackup == true {
                 Button(role: .destructive) {
                     showRestoreConfirm = true
@@ -321,6 +331,8 @@ struct PasscodeThemeView: View {
         busy = true
         busyTitle = "Reading .passthm…"
         let filename = url.lastPathComponent
+        let rawData = try? Data(contentsOf: url)
+        let saveName = filename
         Task.detached(priority: .userInitiated) {
             let result: Result<[Data], Error> = {
                 do {
@@ -330,6 +342,9 @@ struct PasscodeThemeView: View {
                     return .failure(error)
                 }
             }()
+            if case .success = result, let rawData {
+                await MainActor.run { saveThemeCopy(rawData, preferredName: saveName) }
+            }
             await MainActor.run {
                 busy = false
                 switch result {
@@ -400,6 +415,89 @@ struct PasscodeThemeView: View {
                     errorText = PasscodeThemeErrorText.message(error)
                 }
                 refreshKeypad()
+            }
+        }
+    }
+
+    private var savedDirectory: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Plug/PasscodeThemes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func reloadSavedThemes() {
+        savedThemes = ((try? FileManager.default.contentsOfDirectory(at: savedDirectory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+            .filter { $0.pathExtension.lowercased() == "passthm" }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private func saveThemeCopy(_ data: Data, preferredName: String) {
+        var name = preferredName.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "_", options: .regularExpression)
+        if name.isEmpty { name = "Passcode-Theme" }
+        if !name.lowercased().hasSuffix(".passthm") { name += ".passthm" }
+        let url = savedDirectory.appendingPathComponent(name)
+        try? data.write(to: url, options: .atomic)
+        reloadSavedThemes()
+    }
+
+    private var savedSection: some View {
+        Section {
+            ForEach(savedThemes, id: \.self) { url in
+                Button {
+                    loadPasscode(url)
+                } label: {
+                    HStack {
+                        Label(url.deletingPathExtension().lastPathComponent, systemImage: "lock.doc")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("Load").font(.caption).foregroundStyle(Plug.accent)
+                    }
+                }
+                .buttonStyle(.plain)
+                .swipeActions {
+                    Button(role: .destructive) {
+                        try? FileManager.default.removeItem(at: url)
+                        reloadSavedThemes()
+                    } label: { Label("Delete", systemImage: "trash") }
+                }
+            }
+        } header: {
+            Text("Saved Passcode Themes")
+        } footer: {
+            Text("Imported and downloaded .passthm files are kept locally for quick reuse on the device.")
+        }
+    }
+
+    private func exportCurrentKeypad() {
+        guard !busy else { return }
+        busy = true
+        busyTitle = "Exporting keypad…"
+        Task.detached(priority: .userInitiated) {
+            let result: Result<URL, Error> = {
+                do {
+                    let digits = try KeypadThemeStore.shared.exportDigits()
+                    var dict: [String: Data] = [:]
+                    for (idx, data) in digits.enumerated() { dict["\(idx).png"] = data }
+                    var err: NSString?
+                    guard let zip = plug_zip_store(dict, &err) else {
+                        throw NSError(domain: "PlugPasscode", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not build .passthm"])
+                    }
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("Plug-Passcode.passthm")
+                    try zip.write(to: url, options: .atomic)
+                    return .success(url)
+                } catch { return .failure(error) }
+            }()
+            await MainActor.run {
+                busy = false
+                switch result {
+                case .success(let url):
+                    if !PlugSharePresenter.shared.present(fileURL: url) {
+                        errorText = "Could not open the share sheet."
+                    }
+                case .failure(let error):
+                    errorText = PasscodeThemeErrorText.message(error)
+                }
             }
         }
     }
@@ -557,6 +655,7 @@ struct PasscodeThemeView: View {
             let images = try await Task.detached(priority: .userInitiated) {
                 try ThemeImages.digits(in: data)
             }.value
+            saveThemeCopy(data, preferredName: theme.name)
             digits = images
             themeName = theme.name
             logLines = []

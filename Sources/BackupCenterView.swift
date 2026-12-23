@@ -75,6 +75,11 @@ final class BackupCenterModel: ObservableObject {
         do {
             try data.write(to: url, options: .atomic)
             reload()
+            // Keep the newest 10 local snapshots.
+            if backups.count > 10 {
+                for old in backups.dropFirst(10) { try? fm.removeItem(at: old.url) }
+                reload()
+            }
             message = "Saved profile \(url.lastPathComponent)."
             return url
         } catch {
@@ -120,6 +125,78 @@ final class BackupCenterModel: ObservableObject {
         } catch {
             message = "Import failed: \(error.localizedDescription)"
         }
+    }
+
+    func exportAllData() {
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let plugDir = docs.appendingPathComponent("Plug", isDirectory: true)
+        var files: [String: Data] = [:]
+        var total = 0
+        if let en = fm.enumerator(at: plugDir, includingPropertiesForKeys: [.isRegularFileKey]) {
+            for case let url as URL in en {
+                guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                guard let data = try? Data(contentsOf: url), data.count < 8 * 1024 * 1024 else { continue }
+                total += data.count
+                if total > 64 * 1024 * 1024 { break }
+                let rel = url.path.hasPrefix(plugDir.path) ? String(url.path.dropFirst(plugDir.path.count + 1)) : url.lastPathComponent
+                files["Plug/\(rel)"] = data
+            }
+        }
+        let manifest: [String: Any] = ["format": "plugdata", "version": 1, "createdAt": ISO8601DateFormatter().string(from: Date()), "fileCount": files.count]
+        if let meta = try? JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys]) {
+            files["plugdata.json"] = meta
+        }
+        guard !files.isEmpty else { message = "Nothing to export yet."; return }
+        var err: NSString?
+        guard let zip = plug_zip_store(files, &err) else {
+            message = "Export failed: \((err as String?) ?? "zip failed")"
+            return
+        }
+        let url = fm.temporaryDirectory.appendingPathComponent("Plug-Data.pdata")
+        do {
+            try zip.write(to: url, options: .atomic)
+            if PlugSharePresenter.shared.present(fileURL: url) {
+                message = "Exported \(files.count - 1) Plug data file(s)."
+            } else {
+                message = "Could not open the share sheet."
+            }
+        } catch {
+            message = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    func importAllData(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { message = "Could not read the archive."; return }
+        let tmp = fm.temporaryDirectory.appendingPathComponent("plugdata-\(UUID().uuidString)", isDirectory: true)
+        do { try fm.createDirectory(at: tmp, withIntermediateDirectories: true) } catch { message = "Could not prepare import."; return }
+        defer { try? fm.removeItem(at: tmp) }
+        var err: NSString?
+        guard plug_unzip_data(data, tmp.path, &err) else {
+            message = "Invalid .pdata archive: \((err as String?) ?? "unzip failed")"
+            return
+        }
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let plugDir = docs.appendingPathComponent("Plug", isDirectory: true)
+        var restored = 0
+        if let en = fm.enumerator(at: tmp, includingPropertiesForKeys: [.isRegularFileKey]) {
+            for case let file as URL in en {
+                guard file.lastPathComponent != "plugdata.json" else { continue }
+                guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                let rel = String(file.path.dropFirst(tmp.path.count + 1))
+                guard rel.hasPrefix("Plug/") else { continue }
+                let dest = docs.appendingPathComponent(rel)
+                do {
+                    try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    if let existing = try? Data(contentsOf: dest), existing == (try? Data(contentsOf: file)) { continue }
+                    try Data(contentsOf: file).write(to: dest, options: .atomic)
+                    restored += 1
+                } catch { continue }
+            }
+        }
+        reload()
+        message = "Imported \(restored) data file(s). Reopen screens to see restored data."
     }
 
     func apply(_ file: PlugProfileFile) {
@@ -195,6 +272,17 @@ struct BackupCenterView: View {
                     importProfilePicker()
                 } label: {
                     Label("Import Profile", systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    center.exportAllData()
+                    localMessage = center.message
+                } label: {
+                    Label("Export All App Data (.pdata)", systemImage: "archivebox")
+                }
+                Button {
+                    importDataPicker()
+                } label: {
+                    Label("Import App Data (.pdata)", systemImage: "archivebox.fill")
                 }
             } header: {
                 Text("Profiles")
@@ -346,6 +434,20 @@ struct BackupCenterView: View {
             guard let url = urls.first else { return }
             DispatchQueue.main.async {
                 center.importProfile(from: url)
+                localMessage = center.message
+            }
+        }
+        if !ok { localMessage = "Could not open the file picker." }
+    }
+
+    private func importDataPicker() {
+        var types: [UTType] = []
+        if let t = UTType(filenameExtension: "pdata") { types.append(t) }
+        types.append(.data)
+        let ok = PlugDocumentPicker.shared.present(contentTypes: types, allowsMultiple: false) { urls in
+            guard let url = urls.first else { return }
+            DispatchQueue.main.async {
+                center.importAllData(from: url)
                 localMessage = center.message
             }
         }

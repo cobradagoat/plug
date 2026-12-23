@@ -652,6 +652,25 @@ final class IconThemeModel: ObservableObject {
         }
     }
 
+    /// Fills empty bundle IDs in the review list by matching icon titles to
+    /// installed Home Screen app names.
+    func autoMatchPendingToInstalledApps() async {
+        if homeApps.isEmpty { await refreshApps() }
+        guard !homeApps.isEmpty else { return }
+        for idx in pendingIcons.indices where !IconLayout.validBundleID(pendingIcons[idx].bundleID) {
+            let title = pendingIcons[idx].title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+            let match = homeApps.first { app in
+                let name = app.displayName.lowercased()
+                return name == title || name.contains(title) || title.contains(name)
+            }
+            if let match {
+                pendingIcons[idx].bundleID = match.bundleID
+                pendingIcons[idx].title = match.displayName
+            }
+        }
+    }
+
     func clearPendingImport() {
         importGeneration += 1
         importTask?.cancel()
