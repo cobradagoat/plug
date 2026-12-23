@@ -215,6 +215,11 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
 
+                NavigationLink { IconThemeTool() } label: {
+                    actionTile("app.badge.fill", "Icon Themer", "WebClips · .aicon · crop", Plug.accent)
+                }
+                .buttonStyle(.plain)
+
                 NavigationLink { GestaltView() } label: {
                     actionTile("slider.horizontal.3", "MobileGestalt", "CacheExtra presets", Plug.purple)
                 }

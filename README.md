@@ -14,6 +14,7 @@ Plug is an iOS 27 tweak suite that brings together every on-device tweak path in
 - **SpringBoard** — legacy material recipe controls, SpringBoard preferences (low-power alerts, no lock after respring, numeric Wi-Fi/cellular signal) and **Custom Keys** for any key in `com.apple.springboard` or `.GlobalPreferences`.
 - **Presets** — one-tap combos across SpringBoard, Gestalt, preferences and certificate lists (Minimal Home, Dynamic Island+, Always On, Quiet Phone, Full Unlock, Uncaged, Power User, Chime & Charge).
 - **Certificate blacklists** — MobileIdentityData rejections/upps/cdhash plists with backup and AirLift/hotd0g/MDC fallbacks.
+- **Icon Themer (Facet-style WebClips)** — import `.aicon` archives (ZIP of `<bundleID>.png` icons) or individual PNGs named by bundle ID; crop/zoom any photo into a square icon; scan Home Screen apps from IconState.plist; create profile-less WebClips that launch the original app; auto-hide the original app in place and place the custom icon in its exact slot after respring; restore one/all and restore the original layout; export the current theme as `.aicon`.
 - **AirLift tab** — on-device pairing, loopback VPN helper, one-tap FeatureFlags presets and raw FeatureFlags plist editor, canary, and respring.
 - **Escape chain** — FaceTime, TCC, KAMUI, worse_query, hotd0g, AirLift; each route reports its exact status and never fakes success.
 - **Diagnostics** — MDC log, Kernel & PoCs (disabled when unavailable), system status.
@@ -45,4 +46,4 @@ CI builds an unsigned arm64 IPA on macOS, ad-hoc signs it with `Sources/Plug.ent
 
 ## Credits
 
-KAMUI (神威, MIT); Xen0n / DopaminePlus (LENCE); KFD27; hotd0g (Simon Münch / lostfnm) and WQFiles; worse_query (Taj C / forcequitOS); AirLift (0xjohnnydev) and AirliftFFI (iOSVNNews/M7C10, Mak5er/AirCard-iOS); Facet/lara/Nugget/GoldenNugget/Samae for preference key research. See `THIRD_PARTY_NOTICES.md` and `LICENSE-AIRLIFT`.
+KAMUI (神威, MIT); Xen0n / DopaminePlus (LENCE); KFD27; hotd0g (Simon Münch / lostfnm) and WQFiles; worse_query (Taj C / forcequitOS); AirLift (0xjohnnydev) and AirliftFFI (iOSVNNews/M7C10, Mak5er/AirCard-iOS); Facet (huamidev) IconThemeStore/IconLayout/Hotd0gShim design (GPL-3.0); Facet/lara/Nugget/GoldenNugget/Samae for preference key research. See `THIRD_PARTY_NOTICES.md` and `LICENSE-AIRLIFT`.

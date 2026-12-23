@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: PlugModel
+    @StateObject private var iconTheme = IconThemeModel()
     @State private var selection = 0
 
     var body: some View {
@@ -23,6 +24,7 @@ struct ContentView: View {
                 .tag(3)
         }
         .tint(Plug.accent)
+        .environmentObject(iconTheme)
         .task {
             model.autoOpenIfNeeded()
         }

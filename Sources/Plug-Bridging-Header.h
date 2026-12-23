@@ -9,5 +9,7 @@
 #import "airlift.h"
 #import "System/FLWorseQuery.h"
 #import "System/WQHotdog.h"
+#import "Hotd0gShim.h"
+#import "PlugArchive.h"
 
 #endif /* PLUG_BRIDGING_HEADER_H */

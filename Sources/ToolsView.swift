@@ -7,6 +7,9 @@ struct ToolsView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink { IconThemeTool() } label: {
+                        LabeledIcon(icon: "app.badge.fill", title: "Icon Themer", tint: Plug.cyan)
+                    }
                     NavigationLink { LiquidGlassView() } label: {
                         LabeledIcon(icon: "sparkles", title: "Liquid Glass", tint: Plug.blue)
                     }
