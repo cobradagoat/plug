@@ -6,198 +6,160 @@ struct EscapeSheet: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                PlugBackground()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        runtimeCard
-                        statusCard
-                        providerSection
-                        actions
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
-                }
+            List {
+                runtimeSection
+                statusSection
+                providerSection
+                actionSection
             }
+            .listStyle(.insetGrouped)
+            .plugScreenBackground()
             .navigationTitle("MDC Escape")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
-                        .foregroundColor(Plug.accent)
                 }
             }
         }
     }
 
-    private var runtimeCard: some View {
-        PlugCard {
-            HStack(alignment: .top, spacing: 12) {
-                PlugIconTile(icon: "iphone.gen3", tint: Plug.accent, size: 40)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(IOSRuntime.version.displayVersionWithBuild)
-                        .font(.system(size: 16, weight: .bold, design: .monospaced))
-                    Text("\(IOSRuntime.version.deviceModel) · gating enabled")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Plug.secondaryLabel)
-                    Text("Providers patched on this iOS version are disabled and skipped by Auto.")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Plug.secondaryLabel)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+    private var runtimeSection: some View {
+        Section {
+            LabeledContent("iOS", value: IOSRuntime.version.displayVersionWithBuild)
+            LabeledContent("Device", value: IOSRuntime.version.deviceModel.isEmpty ? "iPhone" : IOSRuntime.version.deviceModel)
+        } header: {
+            Text("Runtime")
+        } footer: {
+            Text("Providers patched on this iOS version are disabled and skipped by Auto.")
         }
     }
 
-    private var statusCard: some View {
-        PlugCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    PlugStatusDot(on: model.escapeActive)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.escapeActive ? "MDC active" : (model.escapeBusy ? "Opening…" : "MDC offline"))
-                            .font(.system(size: 15, weight: .semibold))
-                        Text(model.escapeActive ? "provider: \(model.escapeProvider)" : "no escape lease")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Plug.secondaryLabel)
-                    }
-                    Spacer()
-                    if model.escapeBusy { ProgressView().tint(Plug.accent) }
+    private var statusSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                PlugStatusDot(on: model.escapeActive)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.escapeActive ? "MDC active" : (model.escapeBusy ? "Opening…" : "MDC offline"))
+                        .font(.subheadline.weight(.medium))
+                    Text(model.escapeActive ? "provider: \(model.escapeProvider)" : "no escape lease")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
                 }
-
-                HStack(spacing: 8) {
-                    flagPill("FaceTime", on: model.faceTimeEscaped, support: IOSRuntime.faceTimeSupport, tint: Plug.blue)
-                    flagPill("TCC", on: model.tccEscaped, support: IOSRuntime.tccSupport, tint: Plug.purple)
-                    flagPill("KAMUI", on: model.kamuiEscaped, support: IOSRuntime.kamuiSupport, tint: Plug.accent)
-                }
-
-                if !model.escapeError.isEmpty {
-                    Text(model.escapeError)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Plug.red)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Plug.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
+                Spacer()
+                if model.escapeBusy { ProgressView() }
             }
+
+            flagRow("FaceTime race", on: model.faceTimeEscaped, support: IOSRuntime.faceTimeSupport)
+            flagRow("TCC race", on: model.tccEscaped, support: IOSRuntime.tccSupport)
+            flagRow("KAMUI class-7", on: model.kamuiEscaped, support: IOSRuntime.kamuiSupport)
+
+            if !model.escapeError.isEmpty {
+                Text(model.escapeError)
+                    .font(.caption)
+                    .foregroundStyle(Plug.red)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text("MDC Status")
         }
     }
 
-    private func flagPill(_ title: String, on: Bool, support: SupportLevel, tint: Color) -> some View {
-        let live = support.isAvailable
-        return HStack(spacing: 5) {
-            Circle()
-                .fill(on ? tint : (live ? Color(uiColor: .tertiaryLabel) : Plug.red.opacity(0.65)))
-                .frame(width: 6, height: 6)
+    private func flagRow(_ title: String, on: Bool, support: SupportLevel) -> some View {
+        HStack {
             Text(title)
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundStyle(on ? .primary : (live ? Plug.secondaryLabel : Plug.red))
-                .strikethrough(!live, color: Plug.red.opacity(0.5))
+            Spacer()
+            if !support.isAvailable {
+                Text("Patched")
+                    .font(.caption)
+                    .foregroundStyle(Plug.red)
+            } else {
+                Text(on ? "Confirmed" : "Not confirmed")
+                    .font(.caption)
+                    .foregroundStyle(on ? Plug.green : .secondary)
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color.white.opacity(0.05), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.07), lineWidth: 1))
     }
 
     private var providerSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PlugSectionHeader(title: "Provider", detail: "AUTO SKIPS PATCHED")
-            VStack(spacing: 10) {
-                ForEach(PlugEscapeChoice.allCases) { choice in
-                    providerRow(choice)
-                }
+        Section {
+            ForEach(PlugEscapeChoice.allCases) { choice in
+                choiceRow(choice)
             }
-            Text("Auto runs only the mechanisms that are live on \(IOSRuntime.versionLabel). A race that does not confirm still falls through to KAMUI instead of faking success.")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(Plug.secondaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+        } header: {
+            Text("Provider")
+        } footer: {
+            Text("Auto runs only the mechanisms that are live on \(IOSRuntime.versionLabel). A race that does not confirm falls through to KAMUI instead of faking success.")
         }
     }
 
-    private func providerRow(_ choice: PlugEscapeChoice) -> some View {
+    private func choiceRow(_ choice: PlugEscapeChoice) -> some View {
         let support = choice.support
         let available = support.isAvailable
         let selected = model.preferredEscape == choice
         return Button {
             model.setPreferredEscape(choice)
         } label: {
-            HStack(alignment: .top, spacing: 11) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
                         Text(choice.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(available ? Plug.label : Plug.red.opacity(0.9))
-                        SupportBadge(level: support)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(available ? Plug.label : Plug.secondaryLabel)
+                        if !available {
+                            Text(support.label)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Plug.red)
+                        }
                     }
                     Text(choice.detail)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Plug.secondaryLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let why = support.reason {
                         Text(why)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Plug.red.opacity(0.9))
+                            .font(.caption2)
+                            .foregroundStyle(Plug.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(selected ? Plug.accent : Color(uiColor: .tertiaryLabel))
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Plug.accent)
+                }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(selected ? Plug.accent.opacity(0.10) : Color(hex: 0x101622))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(selected ? Plug.accent.opacity(0.55) : Plug.border, lineWidth: 1)
-            )
-            .opacity(available ? 1 : 0.7)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!available || model.escapeBusy)
     }
 
-    @ViewBuilder
-    private var actions: some View {
-        if model.escapeBusy {
-            PlugCard {
+    private var actionSection: some View {
+        Section {
+            if model.escapeBusy {
                 HStack(spacing: 10) {
-                    ProgressView().tint(Plug.accent)
+                    ProgressView()
                     Text("Opening MDC…")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Plug.secondaryLabel)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-            }
-        } else {
-            VStack(spacing: 10) {
+            } else {
                 Button(model.escapeActive ? "Reopen MDC" : "Open MDC") {
                     model.openEscape(model.preferredEscape)
                 }
-                .buttonStyle(TintedButton(color: Plug.accent, fullwidth: true))
+                .buttonStyle(.borderedProminent)
                 .disabled(!model.preferredEscape.isAvailableOnThisOS || !IOSRuntime.mdcLeaseAvailable)
 
                 if model.escapeActive {
-                    Button("Close Escape") {
+                    Button("Close Escape", role: .destructive) {
                         model.closeEscape()
                     }
-                    .buttonStyle(TintedButton(color: Plug.red, fullwidth: true))
                 }
-
-                Text("Keep the app-group entitlement (group.com.c0br4.plug) when re-signing, or KAMUI's class-7 strategy cannot resolve its container.")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Plug.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
             }
+        } footer: {
+            Text("Keep the app-group entitlement (group.com.c0br4.plug) when re-signing, or KAMUI's class-7 strategy cannot resolve its container.")
         }
     }
 }

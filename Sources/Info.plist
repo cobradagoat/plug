@@ -60,6 +60,42 @@
 					<string>aicon</string>
 				</array>
 			</dict>
+			<dict>
+				<key>UTTypeIdentifier</key>
+				<string>com.c0br4.plug.passthm</string>
+				<key>UTTypeDescription</key>
+				<string>Plug Passcode Theme</string>
+				<key>UTTypeConformsTo</key>
+				<array>
+					<string>public.data</string>
+					<string>public.zip-archive</string>
+				</array>
+				<key>UTTypeTagSpecification</key>
+				<dict>
+					<key>public.filename-extension</key>
+					<array>
+						<string>passthm</string>
+					</array>
+				</dict>
+			</dict>
+			<dict>
+				<key>UTTypeIdentifier</key>
+				<string>com.c0br4.plug.tendies</string>
+				<key>UTTypeDescription</key>
+				<string>Plug Live Wallpaper Pack</string>
+				<key>UTTypeConformsTo</key>
+				<array>
+					<string>public.data</string>
+					<string>public.zip-archive</string>
+				</array>
+				<key>UTTypeTagSpecification</key>
+				<dict>
+					<key>public.filename-extension</key>
+					<array>
+						<string>tendies</string>
+					</array>
+				</dict>
+			</dict>
 		</dict>
 	</array>
 	<key>UIFileSharingEnabled</key>

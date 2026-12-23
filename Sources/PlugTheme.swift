@@ -12,58 +12,38 @@ extension Color {
     }
 }
 
+/// Native iOS palette. Kept deliberately restrained: system grouped surfaces,
+/// system label colors and one blue accent.
 enum Plug {
-    // "Ultraviolet / Obsidian" palette
-    static let accent = Color(hex: 0x8B7CFF)
-    static let accentDeep = Color(hex: 0x5B46F5)
-    static let cyan = Color(hex: 0x4DE3FF)
-    static let grass = Color(hex: 0xC4FF4D)
-    static let blue = Color(hex: 0x5BC8FF)
-    static let red = Color(hex: 0xFF5D7A)
-    static let orange = Color(hex: 0xFFB454)
-    static let purple = Color(hex: 0xB49BFF)
-    static let green = Color(hex: 0xB8FF5C)
-    static let gold = Color(hex: 0xFFD166)
+    static let accent = Color(hex: 0x0A84FF)
+    static let accentDeep = Color(hex: 0x0070E0)
+    static let cyan = Color(hex: 0x32ADE6)
+    static let grass = Color(hex: 0x34C759)
+    static let blue = Color(hex: 0x0A84FF)
+    static let red = Color(hex: 0xFF3B30)
+    static let orange = Color(hex: 0xFF9500)
+    static let purple = Color(hex: 0xAF52DE)
+    static let green = Color(hex: 0x30D158)
+    static let gold = Color(hex: 0xFFCC00)
 
-    static let ink = Color(hex: 0x05070C)
-    static let surface = Color(hex: 0x0E131E)
-    static let surfaceHigh = Color(hex: 0x151C2B)
-    static let card = Color(hex: 0x101622)
-    static let group = Color(hex: 0x06090F)
-    static let label = Color.white
-    static let secondaryLabel = Color(hex: 0x9AA6BC)
-    static let border = Color.white.opacity(0.09)
-    static let borderBright = Color.white.opacity(0.16)
-
-    static let accentGradient = LinearGradient(
-        colors: [Color(hex: 0xB49BFF), Color(hex: 0x6D5BFF), Color(hex: 0x36C9FF)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-    static let headerGradient = LinearGradient(
-        colors: [Color(hex: 0x121A2B), Color(hex: 0x0A0E18)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static let ink = Color(uiColor: .systemBackground)
+    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let surfaceHigh = Color(uiColor: .tertiarySystemGroupedBackground)
+    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let group = Color(uiColor: .systemGroupedBackground)
+    static let label = Color(uiColor: .label)
+    static let secondaryLabel = Color(uiColor: .secondaryLabel)
+    static let border = Color(uiColor: .separator).opacity(0.5)
+    static let borderBright = Color(uiColor: .separator).opacity(0.8)
 }
 
 struct PlugBackground: View {
     var body: some View {
-        ZStack {
-            Plug.ink
-            RadialGradient(colors: [Plug.accent.opacity(0.20), .clear],
-                           center: .topLeading, startRadius: 8, endRadius: 430)
-            RadialGradient(colors: [Plug.cyan.opacity(0.11), .clear],
-                           center: .bottomTrailing, startRadius: 10, endRadius: 460)
-            LinearGradient(colors: [Color.black.opacity(0.0), Color.black.opacity(0.35)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
+        Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
     }
 }
 
 extension View {
-    /// Applies the obsidian background to a grouped List/ScrollView screen.
     func plugScreenBackground() -> some View {
         self
             .scrollContentBackground(.hidden)
@@ -79,21 +59,13 @@ struct TintedButton: ButtonStyle {
         configuration.label
             .font(.system(size: 15, weight: .semibold))
             .foregroundColor(.white)
-            .padding(.vertical, 12)
-            .padding(.horizontal, 15)
+            .padding(.vertical, 11)
+            .padding(.horizontal, 14)
             .frame(maxWidth: fullwidth ? .infinity : nil)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(LinearGradient(colors: [color, color.opacity(0.72)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(color.opacity(configuration.isPressed ? 0.75 : 1))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(0.16), lineWidth: 1)
-            )
-            .opacity(configuration.isPressed ? 0.72 : 1.0)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -103,7 +75,6 @@ struct PlugStatusDot: View {
         Circle()
             .fill(on ? Plug.green : Plug.red)
             .frame(width: 8, height: 8)
-            .overlay(Circle().stroke((on ? Plug.green : Plug.red).opacity(0.30), lineWidth: 3))
     }
 }
 
@@ -114,20 +85,13 @@ struct PlugCard<Content: View>: View {
     }
     var body: some View {
         content
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0x131A29), Color(hex: 0x0C111B)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-            )
+            .background(Plug.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(LinearGradient(colors: [Color.white.opacity(0.15), Color.white.opacity(0.04)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Plug.border, lineWidth: 0.5)
             )
-            .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 8)
     }
 }
 
@@ -136,18 +100,18 @@ struct PlugSectionHeader: View {
     var detail: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title.uppercased())
-                .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                .tracking(1.6)
-                .foregroundStyle(Plug.secondaryLabel)
+        HStack {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             if let detail {
                 Text(detail)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Plug.accent.opacity(0.9))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
             }
         }
+        .textCase(nil)
     }
 }
 
@@ -156,14 +120,12 @@ struct PlugChip: View {
     var color: Color = Plug.accent
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 9, weight: .heavy, design: .monospaced))
-            .tracking(0.7)
+        Text(text)
+            .font(.caption2.weight(.semibold))
             .foregroundStyle(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.13), in: Capsule())
-            .overlay(Capsule().stroke(color.opacity(0.28), lineWidth: 1))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -179,36 +141,36 @@ struct SupportBadge: View {
         }
     }
 
+    private var title: String {
+        switch level {
+        case .available: return "Live"
+        case .patched: return "Patched"
+        case .unsupported: return "Unsupported"
+        case .untested: return "Untested"
+        }
+    }
+
     var body: some View {
-        Text(level.label)
-            .font(.system(size: 9, weight: .heavy, design: .monospaced))
-            .tracking(0.5)
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
-            .overlay(Capsule().stroke(color.opacity(0.30), lineWidth: 1))
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(color)
+        }
     }
 }
 
 struct PlugIconTile: View {
     let icon: String
     var tint: Color = Plug.accent
-    var size: CGFloat = 38
+    var size: CGFloat = 30
 
     var body: some View {
         Image(systemName: icon)
-            .font(.system(size: size * 0.40, weight: .semibold))
-            .foregroundStyle(tint)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                    .fill(tint.opacity(0.14))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                    .stroke(tint.opacity(0.26), lineWidth: 1)
-            )
+            .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }
 
@@ -224,9 +186,7 @@ struct InfoButton: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(Plug.secondaryLabel)
-                .frame(width: 40, height: 40)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Plug.border, lineWidth: 1))
+                .frame(width: 36, height: 36)
         }
         .buttonStyle(.plain)
         .alert(title, isPresented: $showing) {
@@ -263,74 +223,10 @@ struct LabeledIcon: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            PlugIconTile(icon: icon, tint: tint, size: 32)
+            PlugIconTile(icon: icon, tint: tint, size: 30)
             Text(title)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 15, weight: .regular))
                 .foregroundColor(Plug.label)
         }
-    }
-}
-
-// MARK: - Floating tab bar
-
-struct PlugTabBar: View {
-    @Binding var selection: Int
-    @Namespace private var pill
-
-    private let items: [(icon: String, label: String)] = [
-        ("square.grid.2x2.fill", "Home"),
-        ("wrench.and.screwdriver.fill", "Tweak"),
-        ("sparkles", "Presets"),
-        ("antenna.radiowaves.left.and.right", "AirLift")
-    ]
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(items.indices, id: \.self) { index in
-                let item = items[index]
-                let selected = selection == index
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                        selection = index
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(item.label)
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .tracking(0.4)
-                    }
-                    .foregroundStyle(selected ? Color.white : Plug.secondaryLabel)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Plug.accentGradient)
-                                .matchedGeometryEffect(id: "tab-pill", in: pill)
-                                .shadow(color: Plug.accent.opacity(0.40), radius: 10, x: 0, y: 4)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.label)
-            }
-        }
-        .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color(hex: 0x0A0E17).opacity(0.72))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Color.white.opacity(0.13), lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.55), radius: 18, x: 0, y: 8)
-        )
-        .padding(.horizontal, 16)
     }
 }
