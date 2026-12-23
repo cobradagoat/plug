@@ -253,13 +253,15 @@ struct IconBatchView: View {
         }
 
         if !model.pendingIcons.isEmpty {
-            Section(L("Icons to Apply")) {
+            Section {
                 ForEach(Array(model.pendingIcons.enumerated()), id: \.element.id) { pair in
                     pendingRow(index: pair.offset)
                 }
                 .onDelete { offsets in
                     model.pendingIcons.remove(atOffsets: offsets)
                 }
+            } header: {
+                Text(L("Icons to Apply"))
             } footer: {
                 Text(canApplyPending ? L("Review titles and target apps, then tap Apply.") : L("Every icon needs a display title and a valid target Bundle ID before you can apply."))
             }
