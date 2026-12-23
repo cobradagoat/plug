@@ -421,7 +421,7 @@ struct WelcomeWidget: Widget {
 struct PanicControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.c0br4.plug.control.panic") {
-            ControlWidgetButton(action: OpenURLIntent(url: URL(string: "plug://panic")!)) {
+            ControlWidgetButton(action: OpenURLIntent(URL(string: "plug://panic")!)) {
                 Label("Panic Restore", systemImage: "exclamationmark.triangle.fill")
             }
         }
@@ -433,7 +433,7 @@ struct PanicControl: ControlWidget {
 struct WelcomeControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.c0br4.plug.control.welcome") {
-            ControlWidgetButton(action: OpenURLIntent(url: URL(string: "plug://welcome")!)) {
+            ControlWidgetButton(action: OpenURLIntent(URL(string: "plug://welcome")!)) {
                 Label("Welcome Widget", systemImage: "rectangle.3.group.fill")
             }
         }
@@ -445,7 +445,7 @@ struct WelcomeControl: ControlWidget {
 struct BackupControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.c0br4.plug.control.backup") {
-            ControlWidgetButton(action: OpenURLIntent(url: URL(string: "plug://backup")!)) {
+            ControlWidgetButton(action: OpenURLIntent(URL(string: "plug://backup")!)) {
                 Label("Backups", systemImage: "externaldrive.fill.badge.timemachine")
             }
         }
