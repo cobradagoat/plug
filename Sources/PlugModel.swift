@@ -782,7 +782,7 @@ final class PlugModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var lines: [String] = []
             if !mdc_status().active {
-                let ok = mdc_open(MDCEscapeProviderAuto)
+                let ok = mdc_open(.auto)
                 lines.append(ok ? "Escape reopened for restore." : "Escape could not be reopened: \(mdc_last_error())")
             }
             // Restore all backed-up system files touched by Plug.
@@ -854,8 +854,9 @@ final class PlugModel: ObservableObject {
 
     // MARK: Work runner
 
-    private func runWork(_ start: String, _ work: @escaping () -> [String],
-                         respring: Bool = false, after: (() -> Void)? = nil) {
+    private func runWork(_ start: String, respring: Bool = false,
+                         after: (() -> Void)? = nil,
+                         _ work: @escaping () -> [String]) {
         guard !busy else { return }
         guard escapeActive else {
             lastMessage = "The escape lease is not open. Enable it first."
@@ -1244,7 +1245,8 @@ final class PlugModel: ObservableObject {
     // MARK: Explore presets
 
     func applyPreset(_ preset: PlugPreset) {
-        runWork("Applying preset: \(preset.title)…", respring: preset.respring) { [weak self] in
+        runWork("Applying preset: \(preset.title)…", respring: preset.respring,
+                after: { [weak self] in self?.refreshBlacklistStatus() }) { [weak self] in
             guard let self else { return [] }
             var lines: [String] = []
             if !preset.springboard.isEmpty {
@@ -1266,8 +1268,6 @@ final class PlugModel: ObservableObject {
                 }
             }
             return lines
-        } after: { [weak self] in
-            self?.refreshBlacklistStatus()
         }
     }
 
