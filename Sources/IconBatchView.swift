@@ -86,7 +86,6 @@ struct IconImport: Identifiable {
 struct IconBatchView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: IconThemeModel
-    @State private var picking = false
     @State private var reading = false
     @State private var icons: [IconImport] = []
     @State private var hideOriginal = true
@@ -97,7 +96,7 @@ struct IconBatchView: View {
             List {
                 Section {
                     Button(L("Select .aicon / PNG files")) {
-                        picking = true
+                        beginPicking()
                     }
                     .disabled(reading)
                     if reading {
@@ -145,27 +144,38 @@ struct IconBatchView: View {
                     })
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-                reading = true
-                icons = []
-                failure = nil
-                var titles: [String: String] = [:]
-                for record in model.records {
-                    titles[record.bundleID] = record.title
-                }
-                let existing = titles
-                Task {
-                    defer { reading = false }
-                    do {
-                        let urls = try result.get()
-                        icons = try await Task.detached(priority: .userInitiated) {
-                            try IconImport.readSources(urls, titles: existing)
-                        }.value
-                    } catch {
-                        failure = error.localizedDescription
-                    }
+        }
+    }
+    private func beginPicking() {
+        failure = nil
+        var titles: [String: String] = [:]
+        for record in model.records {
+            titles[record.bundleID] = record.title
+        }
+        let existing = titles
+        var types: [UTType] = [.item, .data]
+        if let aiconType = UTType(filenameExtension: "aicon") {
+            types.insert(aiconType, at: 0)
+        }
+        let presented = PlugDocumentPicker.shared.present(contentTypes: types, allowsMultiple: true) { urls in
+            guard !urls.isEmpty else { return }
+            reading = true
+            icons = []
+            failure = nil
+            Task {
+                defer { reading = false }
+                do {
+                    icons = try await Task.detached(priority: .userInitiated) {
+                        try IconImport.readSources(urls, titles: existing)
+                    }.value
+                } catch {
+                    failure = error.localizedDescription
                 }
             }
         }
+        if !presented {
+            failure = "Could not open the file picker."
+        }
     }
+
 }
