@@ -1,0 +1,70 @@
+import SwiftUI
+
+// Local-only customization: no injection, no escape required
+final class LocalProfileStore: ObservableObject {
+    @AppStorage("plug.userName") var userName: String = "c0br4"
+    @AppStorage("plug.fontName") var fontName: String = "System"
+    @AppStorage("plug.hasLaunchedBefore") var hasLaunchedBefore: Bool = false
+
+    let fonts = ["System", "Menlo", "Courier", "Avenir Next", "Futura", "Georgia"]
+}
+
+struct WelcomeBackBanner: View {
+    @EnvironmentObject var store: LocalProfileStore
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "drop.fill")
+                .foregroundColor(.white)
+            Text("Welcome back, \(store.userName)")
+                .font(store.fontName == "System" ? .system(size: 18, weight: .heavy) : .custom(store.fontName, size: 18))
+                .foregroundColor(.white)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(
+            LinearGradient(gradient: Gradient(colors: [Color(white: 0.2), Color(white: 0.05)]),
+                           startPoint: .top, endPoint: .bottom)
+        )
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.35), lineWidth: 1))
+    }
+}
+
+struct FontPickerSheet: View {
+    @EnvironmentObject var store: LocalProfileStore
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        NavigationView {
+            List(store.fonts, id: \.self) { f in
+                Button {
+                    store.fontName = f
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text("Preview — Welcome back").font(f == "System" ? .system(size: 16) : .custom(f, size: 16))
+                        Spacer()
+                        if store.fontName == f { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+            .navigationTitle("Font")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+struct PlugLocalSettingsView: View {
+    @EnvironmentObject var store: LocalProfileStore
+    @State private var showFontPicker = false
+    var body: some View {
+        Form {
+            Section("Profile") {
+                TextField("Your name", text: $store.userName)
+                Button("Change Font (\(store.fontName))") { showFontPicker = true }
+            }
+            Section {
+                WelcomeBackBanner()
+            }
+        }
+        .sheet(isPresented: $showFontPicker) { FontPickerSheet().environmentObject(store) }
+    }
+}
