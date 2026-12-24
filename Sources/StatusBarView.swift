@@ -29,6 +29,22 @@ struct StatusBarView: View {
             }
 
             Section {
+                HStack(spacing: 8) {
+                    presetButton("Minimal") { [:] }
+                    presetButton("Nerd Stats") {
+                        [.singleTapControlCenter: true, .showRSSI: true, .showBuildVersion: true, .showClockSeconds: true]
+                    }
+                    presetButton("Battery Pro") {
+                        [.showBatteryPercentage: true, .showRSSI: true, .freezeClockSecondHand: true, .singleTapControlCenter: true]
+                    }
+                }
+            } header: {
+                Text("Presets")
+            } footer: {
+                Text("Sets the toggles above and applies them immediately.")
+            }
+
+            Section {
                 ForEach(StatusBarTweak.allCases) { tweak in
                     Toggle(isOn: binding(tweak)) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -73,6 +89,22 @@ struct StatusBarView: View {
         .plugScreenBackground()
         .navigationTitle("Status Bar")
         .onAppear(perform: load)
+    }
+
+    private func presetButton(_ title: String, _ values: @escaping () -> [StatusBarTweak: Bool]) -> some View {
+        Button(title) {
+            let selected = values()
+            selections = selected
+            for tweak in StatusBarTweak.allCases {
+                UserDefaults.standard.set(selected[tweak] ?? false, forKey: "statusbar_\(tweak.rawValue)")
+            }
+            model.applyStatusBarTweaks(selected, respring: autoRespring)
+        }
+        .font(.caption.weight(.semibold))
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .frame(maxWidth: .infinity)
+        .disabled(model.busy || !model.escapeActive)
     }
 
     private func load() {

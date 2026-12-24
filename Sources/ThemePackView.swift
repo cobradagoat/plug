@@ -107,6 +107,7 @@ struct ThemePackView: View {
     @State private var loadingPacks = false
     @State private var packsError: String?
     @State private var showQR = false
+    @State private var qrPack: CommunityPackItem?
 
     private var iconCount: Int { (try? IconThemeStore.shared.readRecords().count) ?? 0 }
     private var passcodeAvailable: Bool { KeypadThemeStore.shared.hasBackup }
@@ -161,8 +162,11 @@ struct ThemePackView: View {
                 } label: {
                     Label("Show QR Code", systemImage: "qrcode")
                 }
+                Link(destination: URL(string: "https://github.com/jaycetheog081-ux/iconlibrary/upload/main/packs")!) {
+                    Label("Upload Helper · Open GitHub Upload", systemImage: "arrow.up.doc")
+                }
             } header: {
-                Text("From URL")
+                Text("From URL & Upload")
             }
 
             Section {
@@ -200,10 +204,19 @@ struct ThemePackView: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            Button("Get") { downloadCommunityPack(pack) }
-                                .buttonStyle(.borderedProminent)
+                            VStack(spacing: 8) {
+                                Button("Get") { downloadCommunityPack(pack) }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .disabled(working)
+                                Button {
+                                    qrPack = pack
+                                } label: {
+                                    Image(systemName: "qrcode")
+                                }
+                                .buttonStyle(.bordered)
                                 .controlSize(.small)
-                                .disabled(working)
+                            }
                         }
                     }
                 }
@@ -258,6 +271,12 @@ struct ThemePackView: View {
             NavigationStack {
                 QRCodeView(text: "plug://theme/community", title: "Theme Packs QR")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showQR = false } } }
+            }
+        }
+        .sheet(item: $qrPack) { pack in
+            NavigationStack {
+                QRCodeView(text: "plug://install?url=\(pack.resolvedFile)", title: "\(pack.name) QR")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { qrPack = nil } } }
             }
         }
     }

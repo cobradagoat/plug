@@ -132,8 +132,9 @@ private struct WelcomeProvider: AppIntentTimelineProvider {
             return Timeline(entries: [entry(for: configuration, date: now, nameIndex: 0)], policy: .never)
         }
         let step: TimeInterval = 1800
+        let offset = UserDefaults(suiteName: appGroupID)?.integer(forKey: "welcomeWidgetCycleOffset") ?? 0
         let entries = names.enumerated().map { idx, _ in
-            entry(for: configuration, date: now.addingTimeInterval(Double(idx) * step), nameIndex: idx)
+            entry(for: configuration, date: now.addingTimeInterval(Double(idx) * step), nameIndex: idx + offset)
         }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Double(names.count) * step)))
     }
@@ -230,6 +231,19 @@ private struct WelcomeWidgetView: View {
                     .padding(pad)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: entry.style == "minimal" ? .bottomLeading : .leading)
                 }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if family == .systemMedium || family == .systemLarge {
+                Button(intent: CycleWelcomeIntent()) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(7)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(8)
             }
         }
         .containerBackground(for: .widget) {
@@ -395,12 +409,151 @@ private struct ClockWidget: Widget {
     }
 }
 
+// MARK: - Battery & Calendar widgets
+
+private struct BatteryEntry: TimelineEntry { let date: Date; let level: Double; let charging: Bool }
+
+private struct BatteryProvider: TimelineProvider {
+    func placeholder(in context: Context) -> BatteryEntry { BatteryEntry(date: Date(), level: 0.72, charging: false) }
+    func getSnapshot(in context: Context, completion: @escaping (BatteryEntry) -> Void) { completion(current()) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<BatteryEntry>) -> Void) {
+        let now = Date()
+        completion(Timeline(entries: [current()], policy: .after(now.addingTimeInterval(900))))
+    }
+    private func current() -> BatteryEntry {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let level = UIDevice.current.batteryLevel
+        return BatteryEntry(date: Date(), level: level < 0 ? 0.72 : Double(level), charging: UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full)
+    }
+}
+
+private struct BatteryWidgetView: View {
+    let entry: BatteryEntry
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: entry.charging ? "bolt.fill" : "battery.75percent")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(entry.charging ? Color.green : Color.white)
+                Text("Battery").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer()
+            Text("\(Int((entry.level * 100).rounded()))%")
+                .font(.system(size: 38, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .minimumScaleFactor(0.6)
+            ProgressView(value: max(0, min(1, entry.level)))
+                .tint(entry.level < 0.2 ? .red : (entry.charging ? .green : .white))
+            Text(entry.charging ? "Charging" : "On battery")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.65))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+private struct BatteryWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "PlugBatteryWidget", provider: BatteryProvider()) { entry in
+            BatteryWidgetView(entry: entry)
+                .containerBackground(for: .widget) {
+                    LinearGradient(colors: [Color(hex: 0x0B1220), Color(hex: 0x113A2A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+        }
+        .configurationDisplayName("Plug Battery")
+        .description("Battery level and charging state.")
+        .supportedFamilies([.systemSmall, .accessoryCircular])
+    }
+}
+
+private struct CalendarEntry: TimelineEntry { let date: Date }
+
+private struct CalendarProvider: TimelineProvider {
+    func placeholder(in context: Context) -> CalendarEntry { CalendarEntry(date: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (CalendarEntry) -> Void) { completion(CalendarEntry(date: Date())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<CalendarEntry>) -> Void) {
+        let now = Date()
+        let next = Calendar.current.date(byAdding: .hour, value: 1, to: now) ?? now.addingTimeInterval(3600)
+        completion(Timeline(entries: [CalendarEntry(date: now), CalendarEntry(date: next)], policy: .after(next)))
+    }
+}
+
+private struct CalendarWidgetView: View {
+    let entry: CalendarEntry
+    private let cal = Calendar.current
+    private var monthTitle: String {
+        let f = DateFormatter(); f.dateFormat = "MMMM yyyy"; return f.string(from: entry.date)
+    }
+    private var days: [Int?] {
+        let range = cal.range(of: .day, in: .month, for: entry.date) ?? 1..<2
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: entry.date)) ?? entry.date
+        let weekday = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
+        return Array(repeating: nil, count: weekday) + range.map { Optional($0) }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(monthTitle)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white)
+            let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+            LazyVGrid(columns: cols, spacing: 2) {
+                ForEach(Array(days.enumerated()), id: \.offset) { _, day in
+                    if let day {
+                        let isToday = cal.component(.day, from: entry.date) == day
+                        Text("\(day)")
+                            .font(.system(size: 9, weight: isToday ? .bold : .medium))
+                            .foregroundStyle(isToday ? Color.black : Color.white.opacity(0.8))
+                            .frame(maxWidth: .infinity, minHeight: 14)
+                            .background(isToday ? Color.white : Color.clear, in: Circle())
+                    } else {
+                        Text(" ").font(.system(size: 9)).frame(maxWidth: .infinity, minHeight: 14)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct CalendarWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "PlugCalendarWidget", provider: CalendarProvider()) { entry in
+            CalendarWidgetView(entry: entry)
+                .containerBackground(for: .widget) {
+                    LinearGradient(colors: [Color(hex: 0x1E1B4B), Color(hex: 0x4C1D95)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+        }
+        .configurationDisplayName("Plug Calendar")
+        .description("A compact month calendar with today highlighted.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 private extension Color {
     init(hex: UInt32, alpha: Double = 1) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255,
                   opacity: alpha)
+    }
+}
+
+struct CycleWelcomeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Next Welcome Name"
+    static var description = IntentDescription("Advance the Welcome widget to the next saved name.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult {
+        if let d = UserDefaults(suiteName: appGroupID) {
+            let next = d.integer(forKey: "welcomeWidgetCycleOffset") + 1
+            d.set(next, forKey: "welcomeWidgetCycleOffset")
+            d.synchronize()
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
     }
 }
 
@@ -460,6 +613,8 @@ struct PlugWidgets: WidgetBundle {
         WelcomeWidget()
         QuoteWidget()
         ClockWidget()
+        BatteryWidget()
+        CalendarWidget()
         PanicControl()
         WelcomeControl()
         BackupControl()

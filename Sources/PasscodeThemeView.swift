@@ -28,6 +28,7 @@ struct PasscodeThemeView: View {
     @State private var communityError: String?
     @State private var downloadingTheme: String?
     @State private var savedThemes: [URL] = []
+    @State private var showLockPreview = false
 
     @State private var digits: [Data] = []
     @State private var themeName = ""
@@ -236,9 +237,21 @@ struct PasscodeThemeView: View {
                     }
                 }
                 .padding(.vertical, 4)
+
+                if digits.count == 10 {
+                    Button {
+                        showLockPreview = true
+                    } label: {
+                        Label("Preview on Lock Screen", systemImage: "lock.iphone")
+                    }
+                    .font(.footnote.weight(.semibold))
+                }
             }
         } header: {
             Text("Preview")
+        }
+        .sheet(isPresented: $showLockPreview) {
+            LockScreenMockView(digits: digits)
         }
     }
 
@@ -460,6 +473,13 @@ struct PasscodeThemeView: View {
                         try? FileManager.default.removeItem(at: url)
                         reloadSavedThemes()
                     } label: { Label("Delete", systemImage: "trash") }
+                }
+                .contextMenu {
+                    Button {
+                        if !PlugSharePresenter.shared.present(fileURL: url) {
+                            errorText = "Could not open the share sheet."
+                        }
+                    } label: { Label("Share .passthm", systemImage: "square.and.arrow.up") }
                 }
             }
         } header: {

@@ -188,6 +188,11 @@ struct IconBatchView: View {
         .navigationTitle(L("Icon Themes"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if tab == .imported && model.pendingIcons.count > 1 {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    EditButton()
+                }
+            }
             if tab == .imported {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Apply") + " (\(model.pendingIcons.count))") {
@@ -282,6 +287,9 @@ struct IconBatchView: View {
                 }
                 .onDelete { offsets in
                     model.pendingIcons.remove(atOffsets: offsets)
+                }
+                .onMove { source, destination in
+                    model.pendingIcons.move(fromOffsets: source, toOffset: destination)
                 }
             } header: {
                 Text(L("Icons to Apply"))

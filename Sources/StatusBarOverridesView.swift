@@ -62,6 +62,27 @@ struct StatusBarOverridesView: View {
     var body: some View {
         List {
             Section {
+                HStack(spacing: 8) {
+                    Button("Carrier: Plug") {
+                        carrierOn = true; carrier = "Plug"; hideVPN = true; hideLocation = true
+                    }
+                    Button("Nerd") {
+                        batteryOn = true; battery = 100; wifiOn = true; wifiBars = 3; hideRotationLock = true; hideAlarm = true
+                    }
+                    Button("Clear Fields") {
+                        carrierOn = false; carrier = ""; secondaryCarrierOn = false; secondaryCarrier = ""
+                        timeOn = false; time = ""; batteryOn = false; wifiOn = false
+                        hideVPN = false; hideLocation = false; hideRotationLock = false; hideAlarm = false
+                        hideRingerSilence = false; hideQuietMode = false; hideBluetooth = false
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            } header: {
+                Text("Quick Presets")
+            }
+
+            Section {
                 Toggle("Override carrier name", isOn: $carrierOn)
                 if carrierOn {
                     TextField("Carrier text", text: $carrier)

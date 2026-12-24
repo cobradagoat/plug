@@ -217,6 +217,9 @@ struct PlugSettingsView: View {
     @AppStorage("plug.haptics") private var haptics = true
     @AppStorage("showHomeSupport") private var showHomeSupport = true
     @AppStorage("showHomeActivity") private var showHomeActivity = true
+    @AppStorage("plug.requireAuth") private var requireAuth = false
+    @AppStorage("plug.onboarded") private var onboarded = true
+    @State private var safeModeArmed = false
     @State private var confirmPanic = false
 
     private var version: String {
@@ -262,8 +265,26 @@ struct PlugSettingsView: View {
             Section {
                 Toggle("Show iOS Support matrix on Home", isOn: $showHomeSupport)
                 Toggle("Show Activity on Home", isOn: $showHomeActivity)
+                Button("Show Welcome Tutorial Again") {
+                    onboarded = false
+                }
             } header: {
                 Text("Home Layout")
+            }
+
+            Section {
+                Toggle("Require Face ID / Passcode", isOn: $requireAuth)
+                Button {
+                    UserDefaults.standard.set(true, forKey: "plug.safeModeNextLaunch")
+                    safeModeArmed = true
+                } label: {
+                    Label(safeModeArmed ? "Safe Mode armed for next launch" : "Arm Safe Mode for Next Launch", systemImage: "shield.lefthalf.filled")
+                }
+                .disabled(safeModeArmed)
+            } header: {
+                Text("Privacy & Safe Mode")
+            } footer: {
+                Text("App Lock protects Plug with Face ID or the device passcode. Safe Mode runs the full Panic Restore when Plug next launches.")
             }
 
             Section {
@@ -333,6 +354,9 @@ struct PlugSettingsView: View {
         .plugScreenBackground()
         .navigationTitle(L("Settings"))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            safeModeArmed = UserDefaults.standard.bool(forKey: "plug.safeModeNextLaunch")
+        }
         .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
             Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
             Button(L("Cancel"), role: .cancel) {}

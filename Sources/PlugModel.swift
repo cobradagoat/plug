@@ -623,6 +623,12 @@ final class PlugModel: ObservableObject {
     func autoOpenIfNeeded() {
         guard !didAutoOpen else { return }
         didAutoOpen = true
+        if UserDefaults.standard.bool(forKey: "plug.safeModeNextLaunch") {
+            UserDefaults.standard.set(false, forKey: "plug.safeModeNextLaunch")
+            appendLog("[plug] Safe Mode armed — running full panic restore")
+            performPanicRestore()
+            return
+        }
         if !escapeActive && !escapeBusy {
             openEscape(preferredEscape)
         }
@@ -786,6 +792,34 @@ final class PlugModel: ObservableObject {
             routeTool = .settings
         case "respring":
             respring()
+        case "install":
+            if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+               let remote = comps.queryItems?.first(where: { $0.name == "url" })?.value,
+               let remoteURL = URL(string: remote) {
+                lastMessage = "Downloading theme pack…"
+                appendLog("[plug] deep link install \(remote)")
+                Task { [weak self] in
+                    do {
+                        var request = URLRequest(url: remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+                        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                        let (data, response) = try await URLSession.shared.data(for: request)
+                        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
+                        var name = remoteURL.lastPathComponent
+                        if !name.lowercased().hasSuffix(".plugtheme") { name = "Downloaded.plugtheme" }
+                        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("install-\(UUID().uuidString)-\(name)")
+                        try data.write(to: dest, options: .atomic)
+                        await MainActor.run {
+                            self?.handleOpenURL(dest)
+                        }
+                    } catch {
+                        await MainActor.run {
+                            self?.lastMessage = "Theme pack download failed: \(error.localizedDescription)"
+                        }
+                    }
+                }
+            } else {
+                lastMessage = "Invalid plug://install link."
+            }
         default:
             if let tool = PlugTool(rawValue: route) {
                 routeTool = tool
@@ -902,6 +936,38 @@ final class PlugModel: ObservableObject {
         }
     }
 
+    // MARK: Automatic profile snapshots
+
+    private func autoSnapshotProfile() {
+        let defaults = UserDefaults.standard
+        let prefixes = ["plug.", "gestalt_", "sb_", "pref_", "extra_", "autoRespring", "promptBeforeRespring", "statusbar_"]
+        var values: [String: Any] = [:]
+        for (key, value) in defaults.dictionaryRepresentation() {
+            guard prefixes.contains(where: { key.hasPrefix($0) }) else { continue }
+            if key == "Plug.sandboxTokens.v1" || key == "Plug.helperToken.v1" || key == "plug.safeModeNextLaunch" { continue }
+            if JSONSerialization.isValidJSONObject([key: value]) { values[key] = value }
+        }
+        let payload: [String: Any] = [
+            "format": "plugprofile", "version": 1,
+            "createdAt": ISO8601DateFormatter().string(from: Date()),
+            "ios": IOSRuntime.version.displayVersionWithBuild, "values": values
+        ]
+        guard JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Plug/Backups", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let url = dir.appendingPathComponent("Auto-\(f.string(from: Date())).plugprofile")
+        try? data.write(to: url, options: .atomic)
+        // Keep the last five automatic snapshots.
+        if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) {
+            let autos = files.filter { $0.lastPathComponent.hasPrefix("Auto-") && $0.pathExtension == "plugprofile" }
+                .sorted { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()) > ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()) }
+            for old in autos.dropFirst(5) { try? FileManager.default.removeItem(at: old) }
+        }
+    }
+
     // MARK: Work runner
 
     private func runWork(_ start: String, respring: Bool = false,
@@ -913,6 +979,7 @@ final class PlugModel: ObservableObject {
             appendLog("[plug] \(lastMessage)")
             return
         }
+        autoSnapshotProfile()
         busy = true
         lastMessage = start
         appendLog("[plug] \(start)")

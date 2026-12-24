@@ -76,3 +76,15 @@ struct SetWelcomeNameIntent: AppIntent {
         return .result(dialog: "Updated Welcome widget names.")
     }
 }
+
+
+struct PlugShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: PanicRestoreIntent(),
+            phrases: ["Panic restore in \(.applicationName)"],
+            shortTitle: "Panic Restore",
+            systemImageName: "exclamationmark.triangle.fill"
+        )
+    }
+}

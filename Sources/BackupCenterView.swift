@@ -15,6 +15,7 @@ final class BackupCenterModel: ObservableObject {
     @Published var backups: [PlugProfileFile] = []
     @Published var message = ""
     @Published var working = false
+    @Published var storageSummary = ""
 
     private let fm = FileManager.default
     private let keys: [String] = ["plug.", "gestalt_", "sb_", "pref_", "autoRespring", "promptBeforeRespring"]
@@ -208,6 +209,53 @@ final class BackupCenterModel: ObservableObject {
         reload()
     }
 
+    func refreshStorage() {
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let plugDir = docs.appendingPathComponent("Plug", isDirectory: true)
+        var parts: [String] = []
+        for sub in ["Backups", "Cache", "Tendies", "PasscodeThemes", "Incoming"] {
+            let dir = plugDir.appendingPathComponent(sub, isDirectory: true)
+            var size = 0
+            if let en = fm.enumerator(at: dir, includingPropertiesForKeys: [.fileSizeKey]) {
+                for case let url as URL in en {
+                    if let values = try? url.resourceValues(forKeys: [.fileSizeKey]), let fileSize = values.fileSize {
+                        size += fileSize
+                    }
+                }
+            }
+            parts.append("\(sub): \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))")
+        }
+        storageSummary = parts.joined(separator: " · ")
+    }
+
+    func verifyBackups() -> String {
+        var issues: [String] = []
+        let icon = IconThemeStore.shared
+        if icon.hasLayoutBackup {
+            if let date = icon.backupDate { _ = date }
+        }
+        let pass = KeypadThemeStore.shared
+        if pass.hasBackup {
+            let original = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KeypadArtworkOriginals/Originals.plist")
+            if !fm.fileExists(atPath: original.path) { issues.append("Passcode backup manifest missing") }
+        }
+        for file in backups {
+            if let data = try? Data(contentsOf: file.url),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               obj["values"] is [String: Any] { continue }
+            issues.append("Bad profile: \(file.name)")
+        }
+        return issues.isEmpty ? "Backups verified: no issues found." : issues.joined(separator: "; ")
+    }
+
+    func clearCache() {
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let cache = docs.appendingPathComponent("Plug/Cache", isDirectory: true)
+        try? fm.removeItem(at: cache)
+        refreshStorage()
+        message = "Cache cleared."
+    }
+
     func iconSummary() -> String {
         let store = IconThemeStore.shared
         let records = (try? store.readRecords().count) ?? 0
@@ -330,6 +378,25 @@ struct BackupCenterView: View {
                 Text("Panic Restore restores backed-up system files, original icon layout and passcode artwork, removes installed custom wallpapers, then resprings.")
             }
 
+            Section {
+                if !center.storageSummary.isEmpty {
+                    Text(center.storageSummary).font(.caption).foregroundStyle(.secondary)
+                }
+                Button {
+                    localMessage = center.verifyBackups()
+                } label: {
+                    Label("Verify Backups & Profiles", systemImage: "checkmark.shield")
+                }
+                Button(role: .destructive) {
+                    center.clearCache()
+                    localMessage = center.message
+                } label: {
+                    Label("Clear Community Cache", systemImage: "trash")
+                }
+            } header: {
+                Text("Storage & Integrity")
+            }
+
             if !center.backups.isEmpty {
                 Section {
                     ForEach(center.backups) { file in
@@ -379,7 +446,7 @@ struct BackupCenterView: View {
         .plugScreenBackground()
         .navigationTitle("Backup & Restore")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { center.reload() }
+        .onAppear { center.reload(); center.refreshStorage() }
         .confirmationDialog("Restore icons and original Home Screen layout?", isPresented: $confirmRestoreIcons, titleVisibility: .visible) {
             Button("Restore") { restoreIcons() }
             Button("Cancel", role: .cancel) {}
