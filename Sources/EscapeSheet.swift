@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EscapeSheet: View {
     @EnvironmentObject private var model: PlugModel
+    @ObservedObject private var amfi = AMFIStore.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -11,6 +12,7 @@ struct EscapeSheet: View {
                 statusSection
                 providerSection
                 actionSection
+                experimentalSection
             }
             .listStyle(.insetGrouped)
             .plugScreenBackground()
@@ -134,6 +136,31 @@ struct EscapeSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(!available || model.escapeBusy)
+    }
+
+    private var experimentalSection: some View {
+        Section {
+            NavigationLink {
+                AMFIExperimentalView()
+            } label: {
+                HStack(spacing: 10) {
+                    LabeledIcon(icon: "bolt.shield.fill", title: "AMFI Diagnostics (Experimental)", tint: Plug.orange)
+                    Spacer(minLength: 0)
+                    if amfi.elevated {
+                        PlugChip(text: "ELEVATED", color: Plug.green)
+                    }
+                }
+            }
+            if let result = amfi.result {
+                Text(result.elevated ? "Privileged CS flags set: \(result.flagsHexAfter)" : "Not elevated · cs_flags \(result.flagsHexAfter)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Experimental")
+        } footer: {
+            Text("CVE-2026-132369 code-signing probe with readback verification. Patched on iOS 27.1 and later; never assumes KAMUI escape means AMFI elevation.")
+        }
     }
 
     private var actionSection: some View {

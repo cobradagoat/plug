@@ -11,5 +11,6 @@
 #import "Hotd0gShim.h"
 #import "PlugArchive.h"
 #import "BQCore.h"
+#import "plug_amfi.h"
 
 #endif /* PLUG_BRIDGING_HEADER_H */

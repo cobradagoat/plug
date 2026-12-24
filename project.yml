@@ -42,8 +42,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.c0br4.plug
         INFOPLIST_FILE: Sources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: 3.3.0
-        CURRENT_PROJECT_VERSION: 24
+        MARKETING_VERSION: 3.4.0
+        CURRENT_PROJECT_VERSION: 25
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Plug-Bridging-Header.h
         CODE_SIGN_ENTITLEMENTS: Sources/Plug.entitlements
         SWIFT_VERSION: "5.0"
@@ -112,8 +112,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.c0br4.plug.widget
         INFOPLIST_FILE: Widget/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: 3.3.0
-        CURRENT_PROJECT_VERSION: 24
+        MARKETING_VERSION: 3.4.0
+        CURRENT_PROJECT_VERSION: 25
         CODE_SIGN_ENTITLEMENTS: Widget/PlugWidget.entitlements
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
