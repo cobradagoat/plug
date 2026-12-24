@@ -30,6 +30,19 @@ struct AMFIResult: Equatable {
     var hasGetTaskAllow: Bool { (flagsAfter & csGetTaskAllow) != 0 }
     var hasDebugged: Bool { (flagsAfter & csDebugged) != 0 }
     var hasPlatformBinary: Bool { (flagsAfter & csPlatformBinary) != 0 }
+    /// Only DEBUGGED or PLATFORM_BINARY count as an AMFI code-signing bypass.
+    /// GET_TASK_ALLOW is commonly present on development/ad-hoc installs.
+    var amfiBypass: Bool { hasDebugged || hasPlatformBinary }
+    var devSignedOnly: Bool { hasGetTaskAllow && !amfiBypass }
+    var verdictText: String {
+        if amfiBypass { return "AMFI bypass verified" }
+        if devSignedOnly { return "Development-signed only · get-task-allow" }
+        return "Not elevated"
+    }
+}
+
+private func isAMFIBypass(_ flags: UInt32) -> Bool {
+    (flags & (csDebugged | csPlatformBinary)) != 0
 }
 
 final class AMFIStore: ObservableObject {
@@ -96,10 +109,11 @@ final class AMFIStore: ObservableObject {
         let read = readFlags()
         let flags = read.flags ?? 0
         let reachable = read.flags != nil
-        let elevatedNow = (flags & csPrivilegedMask) != 0
+        let elevatedNow = isAMFIBypass(flags)
         let detail: String
         if reachable {
-            detail = String(format: "AMFI reachable — cs_flags=0x%08X; privileged bits=0x%08X", flags, flags & csPrivilegedMask)
+            let devNote = (flags & csGetTaskAllow) != 0 ? " · GET_TASK_ALLOW is present (development signing; not an AMFI bypass)" : ""
+            detail = String(format: "AMFI reachable — cs_flags=0x%08X; privileged bits=0x%08X", flags, flags & csPrivilegedMask) + devNote
         } else {
             detail = "csops failed rc=\(read.rc) errno=\(read.err): \(strerrorString(read.err))"
         }
@@ -156,7 +170,8 @@ final class AMFIStore: ObservableObject {
             let launchSPI = self.hasLaunchSPI()
             let privilegedBefore = before & csPrivilegedMask
             let privilegedAfter = after & csPrivilegedMask
-            let elevatedNow = privilegedAfter != 0
+            let bypassBefore = isAMFIBypass(before)
+            let elevatedNow = isAMFIBypass(after)
             let changed = after != before
 
             var parts: [String] = []
@@ -166,10 +181,12 @@ final class AMFIStore: ObservableObject {
             parts.append("launch-type SPI \(launchSPI ? "present" : "missing")")
             parts.append(escapeDetail)
 
-            if privilegedBefore != 0 && !changed {
-                parts.append("Already elevated before trigger; no new bits added.")
-            } else if elevatedNow {
-                parts.append("Elevated — privileged code-signing bits verified by readback.")
+            if elevatedNow && !bypassBefore {
+                parts.append("AMFI bypass verified — new DEBUGGED/PLATFORM_BINARY bit set in readback.")
+            } else if elevatedNow && bypassBefore {
+                parts.append("DEBUGGED/PLATFORM_BINARY was already set before trigger; no new bits added.")
+            } else if (before & csGetTaskAllow) != 0 && !changed {
+                parts.append("No AMFI bypass — GET_TASK_ALLOW was already present from development/ad-hoc signing; DEBUGGED and PLATFORM_BINARY remain masked.")
             } else if setRC == 0 && !changed {
                 parts.append("Not elevated — SET_STATUS returned success but the kernel masked the flags.")
             } else {
@@ -258,14 +275,14 @@ struct AMFIExperimentalView: View {
             HStack {
                 Text("Verdict")
                 Spacer()
-                Text(store.elevated ? "Elevated" : "Not elevated")
+                Text(store.result?.verdictText ?? (store.elevated ? "AMFI bypass verified" : "Not elevated"))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(store.elevated ? Plug.green : Plug.orange)
+                    .foregroundStyle(store.elevated ? Plug.green : ((store.result?.devSignedOnly ?? false) ? Plug.orange : Plug.secondaryLabel))
             }
             if let result = store.result {
                 LabeledContent("cs_flags before", value: result.flagsHexBefore)
                 LabeledContent("cs_flags after", value: result.flagsHexAfter)
-                flagRow("GET_TASK_ALLOW", on: result.hasGetTaskAllow)
+                flagRow("GET_TASK_ALLOW (dev signing)", on: result.hasGetTaskAllow, neutral: true)
                 flagRow("DEBUGGED", on: result.hasDebugged)
                 flagRow("PLATFORM_BINARY", on: result.hasPlatformBinary)
                 LabeledContent("KAMUI escape self-test", value: result.sandboxEscaped ? "Confirmed" : "Not confirmed")
@@ -286,17 +303,17 @@ struct AMFIExperimentalView: View {
         } header: {
             Text("Code-Signing Status")
         } footer: {
-            Text("Elevated is shown only when GET_TASK_ALLOW, DEBUGGED or PLATFORM_BINARY is actually present in the post-trigger csops readback.")
+            Text("Only DEBUGGED or PLATFORM_BINARY verified by readback count as an AMFI bypass. GET_TASK_ALLOW alone is normal for development/ad-hoc signed installs and is shown separately.")
         }
     }
 
-    private func flagRow(_ title: String, on: Bool) -> some View {
+    private func flagRow(_ title: String, on: Bool, neutral: Bool = false) -> some View {
         HStack {
             Text(title).font(.subheadline.monospaced())
             Spacer()
-            Text(on ? "set" : "not set")
+            Text(on ? (neutral ? "set (normal for dev install)" : "set") : "not set")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(on ? Plug.green : .secondary)
+                .foregroundStyle(on ? (neutral ? Plug.orange : Plug.green) : .secondary)
         }
     }
 

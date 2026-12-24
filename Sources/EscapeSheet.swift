@@ -147,12 +147,14 @@ struct EscapeSheet: View {
                     LabeledIcon(icon: "bolt.shield.fill", title: "AMFI Diagnostics (Experimental)", tint: Plug.orange)
                     Spacer(minLength: 0)
                     if amfi.elevated {
-                        PlugChip(text: "ELEVATED", color: Plug.green)
+                        PlugChip(text: "BYPASS", color: Plug.green)
+                    } else if amfi.result?.devSignedOnly == true {
+                        PlugChip(text: "DEV", color: Plug.orange)
                     }
                 }
             }
             if let result = amfi.result {
-                Text(result.elevated ? "Privileged CS flags set: \(result.flagsHexAfter)" : "Not elevated · cs_flags \(result.flagsHexAfter)")
+                Text("\(result.verdictText) · cs_flags \(result.flagsHexAfter)")
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
             }
