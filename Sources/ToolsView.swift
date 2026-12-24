@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ToolsView: View {
     @EnvironmentObject private var model: PlugModel
+    @State private var confirmPanic = false
 
     var body: some View {
         NavigationStack {
@@ -15,6 +16,12 @@ struct ToolsView: View {
             .listStyle(.insetGrouped)
             .plugScreenBackground()
             .navigationTitle(L("Tweak"))
+            .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
+                Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: {
+                Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
+            }
         }
     }
 
@@ -93,16 +100,16 @@ struct ToolsView: View {
             .buttonStyle(.plain)
 
             Button(role: .destructive) {
-                model.quickPanic()
+                confirmPanic = true
             } label: {
-                LabeledIcon(icon: "exclamationmark.triangle.fill", title: "Panic", tint: Plug.red)
+                LabeledIcon(icon: "exclamationmark.triangle.fill", title: L("Panic Restore"), tint: Plug.red)
             }
             .buttonStyle(.plain)
             .disabled(model.busy || model.panicBusy)
         } header: {
             Text(L("Emergency"))
         } footer: {
-            Text("Closes the escape lease and resprings immediately. Full restore lives in Backup & Restore.")
+            Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
         }
     }
 

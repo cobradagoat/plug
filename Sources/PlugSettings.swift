@@ -212,6 +212,7 @@ struct PlugSettingsView: View {
     @AppStorage("plug.haptics") private var haptics = true
     @AppStorage("showHomeSupport") private var showHomeSupport = true
     @AppStorage("showHomeActivity") private var showHomeActivity = true
+    @State private var confirmPanic = false
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -305,16 +306,16 @@ struct PlugSettingsView: View {
 
             Section {
                 Button(role: .destructive) {
-                    model.quickPanic()
+                    confirmPanic = true
                 } label: {
-                    LabeledIcon(icon: "exclamationmark.triangle.fill", title: "Panic", tint: Plug.red)
+                    LabeledIcon(icon: "exclamationmark.triangle.fill", title: L("Panic Restore"), tint: Plug.red)
                 }
                 .buttonStyle(.plain)
                 .disabled(model.busy)
             } header: {
-                Text("Panic")
+                Text(L("Panic Restore"))
             } footer: {
-                Text("Closes the escape lease and resprings immediately. Use Backup & Restore for a full system restore.")
+                Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
             }
 
             Section(L("About")) {
@@ -327,5 +328,9 @@ struct PlugSettingsView: View {
         .plugScreenBackground()
         .navigationTitle(L("Settings"))
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
+            Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
+            Button(L("Cancel"), role: .cancel) {}
+        }
     }
 }

@@ -816,18 +816,6 @@ final class PlugModel: ObservableObject {
         showRespringPrompt = false
     }
 
-    /// Immediate panic: closes the escape lease and resprings without prompts.
-    func quickPanic() {
-        appendLog("[plug] quick panic")
-        mdc_close()
-        syncEscape()
-        blacklistFiles = []
-        blacklistMessage = "Open the escape lease, then Check."
-        showRespringPrompt = false
-        mdc_respring()
-        lastMessage = "Panic respring requested."
-    }
-
     // MARK: Panic restore
 
     /// Restores SpringBoard/MobileGestalt/blacklist backups, original icon
