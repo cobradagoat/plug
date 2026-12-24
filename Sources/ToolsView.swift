@@ -3,6 +3,7 @@ import SwiftUI
 struct ToolsView: View {
     @EnvironmentObject private var model: PlugModel
     @State private var confirmPanic = false
+    @State private var confirmUnapply = false
 
     var body: some View {
         NavigationStack {
@@ -17,6 +18,12 @@ struct ToolsView: View {
             .listStyle(.insetGrouped)
             .plugScreenBackground()
             .navigationTitle(L("Tweak"))
+            .confirmationDialog("Delete and unapply all tweaks from the device?", isPresented: $confirmUnapply, titleVisibility: .visible) {
+                Button("Unapply All Tweaks", role: .destructive) { model.unapplyAllTweaks() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Restores every backup Plug made, removes custom icons, keypad artwork, wallpapers and status bar overrides, restores original fonts, clears tweak toggles and resprings. Imported IPAs, credentials and backups stay saved.")
+            }
             .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
                 Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
                 Button(L("Cancel"), role: .cancel) {}
@@ -113,6 +120,14 @@ struct ToolsView: View {
             .buttonStyle(.plain)
 
             Button(role: .destructive) {
+                confirmUnapply = true
+            } label: {
+                LabeledIcon(icon: "trash.fill", title: "Unapply All Tweaks", tint: Plug.red)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy || model.panicBusy)
+
+            Button(role: .destructive) {
                 confirmPanic = true
             } label: {
                 LabeledIcon(icon: "exclamationmark.triangle.fill", title: L("Panic Restore"), tint: Plug.red)
@@ -122,7 +137,7 @@ struct ToolsView: View {
         } header: {
             Text(L("Emergency"))
         } footer: {
-            Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
+            Text("Unapply All Tweaks restores every Plug backup, removes icons, keypad artwork, wallpapers and status bar overrides, restores fonts, clears tweak toggles and resprings. Panic Restore is the faster emergency reset.")
         }
     }
 

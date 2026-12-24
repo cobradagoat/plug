@@ -936,6 +936,146 @@ final class PlugModel: ObservableObject {
         }
     }
 
+    // MARK: Unapply all tweaks
+
+    /// Deletes/unapplies every tweak Plug has applied to the device:
+    /// restores all MDC file backups, original icons/layout, passcode artwork,
+    /// wallpapers, status bar overrides, fonts, blacklists, clears saved tweak
+    /// toggles and resprings. Keeps imported IPAs, credentials and backups.
+    func unapplyAllTweaks() {
+        guard !panicBusy, !busy else { return }
+        panicBusy = true
+        busy = true
+        showRespringPrompt = false
+        lastMessage = "Unapplying all tweaks…"
+        appendLog("[plug] unapply all tweaks started")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var lines: [String] = []
+            if !mdc_status().active {
+                let ok = mdc_open(.auto)
+                lines.append(ok ? "Escape reopened for restore." : "Escape could not be reopened: \(mdc_last_error())")
+            }
+
+            // 1) Restore every file backup saved by mdc_set_plist_key/mdc_write_file/
+            //    mdc_overwrite_file (preferences, SpringBoard, MobileGestalt, custom keys,
+            //    animation prefs, fonts, Liquid Glass, System Extras, etc.).
+            var restoredPaths = Set<String>()
+            for path in mdc_list_backups() {
+                if mdc_restore_file(path) {
+                    restoredPaths.insert(path)
+                } else {
+                    lines.append("Restore failed: \(path) — \(mdc_last_error())")
+                }
+            }
+            // Explicit known paths in case a backup was created by an older build.
+            let knownPaths = SpringboardTweak.allCases.flatMap { $0.paths } + [
+                "/var/mobile/Library/Preferences/com.apple.springboard.plist",
+                "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist",
+                "/private/var/mobile/Library/Preferences/com.apple.UIKit.plist",
+                "/private/var/mobile/Library/Preferences/com.apple.coreanimation.plist",
+                "/private/var/mobile/Library/Preferences/com.apple.Accessibility.plist",
+                "/private/var/Managed Preferences/mobile/.GlobalPreferences.plist",
+                "/private/var/Managed Preferences/mobile/com.apple.springboard.plist",
+                "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist",
+            ]
+            for path in Set(knownPaths) where !restoredPaths.contains(path) && mdc_has_backup(path) {
+                if mdc_restore_file(path) { restoredPaths.insert(path) }
+            }
+            lines.append("Restored \(restoredPaths.count) backed-up system file(s).")
+
+            // 2) Certificate blacklists.
+            let blacklistRows = mdc_blacklist_restore()
+            let blacklistRestored = blacklistRows.filter { Self.boolValue($0["ok"]) }.count
+            if blacklistRestored > 0 { lines.append("Restored \(blacklistRestored) certificate list backup(s).") }
+
+            // 3) Icons and original Home Screen layout.
+            do {
+                if IconThemeStore.shared.hasLayoutBackup {
+                    try IconThemeStore.shared.restoreAll { lines.append($0) }
+                    lines.append("Restored original Home Screen layout.")
+                } else {
+                    for record in try IconThemeStore.shared.readRecords() {
+                        try? IconThemeStore.shared.restore(record) { lines.append($0) }
+                    }
+                }
+            } catch {
+                lines.append("Icon restore: \(error.localizedDescription)")
+            }
+
+            // 4) Passcode keypad artwork.
+            if KeypadThemeStore.shared.hasBackup {
+                do {
+                    let report = try KeypadThemeStore.shared.restore { _ in }
+                    lines.append("Restored \(report.fileCount) original keypad image(s).")
+                } catch {
+                    lines.append("Passcode restore: \(error.localizedDescription)")
+                }
+            }
+
+            // 5) Installed PosterBoard wallpapers.
+            do {
+                try PosterStore.reset { _ in }
+                lines.append("Removed installed custom wallpapers.")
+            } catch {
+                // Nothing installed / no container is fine.
+            }
+
+            // 6) Status bar override archive (uses its own backup path).
+            let fm = FileManager.default
+            let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let archivePath = "/private/var/mobile/Library/SpringBoard/StatusBarOverrides.archive"
+            let archiveBackup = docs.appendingPathComponent("PlugBackups/StatusBarOverrides.archive.orig")
+            if let data = try? Data(contentsOf: archiveBackup) {
+                try? Hotd0g.grant("/private/var/mobile/Library/SpringBoard")
+                if (try? Hotd0g.writeCreating(archivePath, data)) != nil || mdc_write_file(archivePath, data, false) {
+                    lines.append("Restored original StatusBarOverrides archive.")
+                } else {
+                    lines.append("StatusBarOverrides restore failed: \(mdc_last_error())")
+                }
+            }
+
+            // 7) System fonts fallback from Plug's own font backups.
+            var fontsRestored = 0
+            for target in SystemFontTarget.allCases {
+                let backupURL = FontStore.backupsDir.appendingPathComponent(target.fileName)
+                guard let backup = try? Data(contentsOf: backupURL) else { continue }
+                for path in target.targetPaths where mdc_read_file(path) != nil {
+                    if mdc_overwrite_file(path, backup, false) { fontsRestored += 1 }
+                }
+            }
+            if fontsRestored > 0 { lines.append("Restored \(fontsRestored) original system font(s).") }
+
+            // 8) Clear saved tweak toggles/settings in Plug (keep app/account/backup prefs).
+            let defaults = UserDefaults.standard
+            let prefixes = ["gestalt_", "sb_", "pref_", "extra_", "statusbar_", "anim.", "plug.anim."]
+            let exactKeys: Set<String> = ["plug.dylibs.load", "plug.dylibs.inject"]
+            var clearedKeys = 0
+            for (key, _) in defaults.dictionaryRepresentation() {
+                if prefixes.contains(where: { key.hasPrefix($0) }) || exactKeys.contains(key) {
+                    defaults.removeObject(forKey: key)
+                    clearedKeys += 1
+                }
+            }
+            lines.append("Cleared \(clearedKeys) saved tweak toggle(s).")
+
+            // 9) Respring to load stock state.
+            mdc_respring()
+            lines.append("Respring requested.")
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.syncEscape()
+                self.panicBusy = false
+                self.busy = false
+                for line in lines { self.appendLog(line) }
+                self.lastMessage = "All tweaks unapplied. Device is respringing."
+                self.appendLog("[plug] unapply all tweaks complete")
+                self.refreshBlacklistStatus()
+            }
+        }
+    }
+
     // MARK: Automatic profile snapshots
 
     private func autoSnapshotProfile() {

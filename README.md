@@ -15,7 +15,8 @@ Plug is an iOS 27 tweak suite that brings together every on-device tweak path in
 - **Presets** — one-tap combos across SpringBoard, Gestalt, preferences and certificate lists (Minimal Home, Dynamic Island+, Always On, Quiet Phone, Full Unlock, Uncaged, Power User, Chime & Charge).
 - **Certificate blacklists** — MobileIdentityData rejections/upps/cdhash plists with backup and AirLift/hotd0g/escape fallbacks.
 - **Panic Restore** — one-tap emergency reset that restores system backups, original icon layout, passcode artwork and removes installed wallpapers, then resprings.
-- **Backup & Restore Center** — profile export/import, local snapshots and individual restore actions.
+
+- **Unapply All Tweaks** — one button in Tools, Settings and Backup Center that restores every MDC backup, original icons/layout, keypad artwork, wallpapers, status bar overrides and system fonts, restores certificate lists, clears saved tweak toggles and resprings.- **Backup & Restore Center** — profile export/import, local snapshots and individual restore actions.
 - **Status Bar** — single-tap Control Center, numeric RSSI, battery percentage, build number, frozen Clock second hand and seconds in clock.
 - **Quality of life** — global search, pinned tools, respring prompt settings, language selection and share-sheet open-in for .aicon/.passthm/.tendies.
 - **Community Passcode & Wallpapers** — live catalogues from cowabun.ga / Cowabunga Explore and Nugget-Wallpapers.

@@ -276,6 +276,7 @@ struct BackupCenterView: View {
     @EnvironmentObject private var model: PlugModel
     @StateObject private var center = BackupCenterModel()
     @State private var confirmPanic = false
+    @State private var confirmUnapply = false
     @State private var confirmRestoreIcons = false
     @State private var confirmRestorePasscode = false
     @State private var confirmRemoveWallpapers = false
@@ -367,6 +368,12 @@ struct BackupCenterView: View {
 
             Section {
                 Button(role: .destructive) {
+                    confirmUnapply = true
+                } label: {
+                    Label("Unapply All Tweaks", systemImage: "trash.fill")
+                }
+                .disabled(model.busy || model.panicBusy)
+                Button(role: .destructive) {
                     confirmPanic = true
                 } label: {
                     Label("Panic Restore", systemImage: "exclamationmark.triangle.fill")
@@ -375,7 +382,7 @@ struct BackupCenterView: View {
             } header: {
                 Text("Emergency")
             } footer: {
-                Text("Panic Restore restores backed-up system files, original icon layout and passcode artwork, removes installed custom wallpapers, then resprings.")
+                Text("Unapply All Tweaks restores every system-file backup Plug made, removes custom icons, keypad artwork, wallpapers and status bar overrides, restores original fonts, clears saved tweak toggles, then resprings. Panic Restore is the faster emergency reset.")
             }
 
             Section {
@@ -479,6 +486,12 @@ struct BackupCenterView: View {
             Button("Cancel", role: .cancel) { profileToApply = nil }
         } message: {
             Text("Saved toggles and pinned tools will be restored. System modifications are not changed.")
+        }
+        .confirmationDialog("Delete and unapply all tweaks from the device?", isPresented: $confirmUnapply, titleVisibility: .visible) {
+            Button("Unapply All Tweaks", role: .destructive) { model.unapplyAllTweaks() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restores every backup Plug made, removes custom icons, keypad artwork, wallpapers and status bar overrides, restores original fonts, clears tweak toggles and resprings. Imported IPAs, credentials and backups stay saved.")
         }
         .confirmationDialog("Are you sure you want to run Panic Restore?", isPresented: $confirmPanic, titleVisibility: .visible) {
             Button("Panic Restore", role: .destructive) { model.performPanicRestore() }
