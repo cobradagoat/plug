@@ -22,7 +22,7 @@ for src in "$SRC_DIR"/*.m; do
   xcrun --sdk iphoneos clang -arch arm64 \
     -miphoneos-version-min=15.0 \
     -dynamiclib -fobjc-arc -O2 \
-    -framework Foundation -framework UIKit -framework QuartzCore \
+    -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics \
     -isysroot "$SDK" \
     "$src" -o "$out"
   # Ad-hoc sign so the dylib is loadable inside the unsigned/CI IPA.

@@ -22,7 +22,7 @@ static void plug_install_neon(UIWindow *window) {
     overlay.layer.shadowColor = [UIColor colorWithRed:1.0 green:0.22 blue:0.78 alpha:1.0].CGColor;
     overlay.layer.shadowOpacity = 0.7;
     overlay.layer.shadowRadius = 18.0;
-    overlay.layer.shadowOffset = CGSizeZero;
+    overlay.layer.shadowOffset = CGSizeMake(0, 0);
     overlay.layer.masksToBounds = NO;
 
     CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
