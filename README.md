@@ -26,6 +26,8 @@ Plug is an iOS 27 tweak suite that brings together every on-device tweak path in
 - **AirLift tab** — on-device pairing, loopback VPN helper, one-tap FeatureFlags presets and raw FeatureFlags plist editor, canary, and respring.
 - **Escape chain** — FaceTime, TCC, KAMUI, worse_query, hotd0g, AirLift; each route reports its exact status and never fakes success.
 - **Diagnostics** — execution log, escape status and runtime support matrix.
+- **Sideload** — built-in IPA signer/installer with two credential modes: import a `.p12` + `.mobileprovision` certificate, or sign in with an Apple ID (GSA SRP + 2FA, automatic device registration, development certificate, App ID and provisioning profile). Signing is done on-device with RorkSign; installation uses a local HTTPS `itms-services` server with a bundled Plug Local OTA CA trust profile. Secrets live in the Keychain and the Apple ID password is never persisted.
+- **Multi** — LiveContainer-style multi-instance mode with a hard limit of **10 apps**. Each slot signs an imported IPA under a unique bundle ID and installs it natively so clones run side by side with separate data containers; slots can be signed, installed, shared, launched or deleted from one screen.
 
 ## UI
 
@@ -54,4 +56,4 @@ CI builds an unsigned arm64 IPA on macOS, ad-hoc signs it with `Sources/Plug.ent
 
 ## Credits
 
-KAMUI (神威, MIT); Xen0n / DopaminePlus (LENCE); hotd0g (Simon Münch / lostfnm) and WQFiles; worse_query (Taj C / forcequitOS); AirLift (0xjohnnydev) and AirliftFFI (iOSVNNews/M7C10, Mak5er/AirCard-iOS); Facet (huamidev) IconThemeStore/IconLayout/Hotd0gShim design (GPL-3.0); Facet/lara/Nugget/GoldenNugget/Samae for preference key research. See `THIRD_PARTY_NOTICES.md` and `LICENSE-AIRLIFT`.
+KAMUI (神威, MIT); Xen0n / DopaminePlus (LENCE); hotd0g (Simon Münch / lostfnm) and WQFiles; worse_query (Taj C / forcequitOS); AirLift (0xjohnnydev) and AirliftFFI (iOSVNNews/M7C10, Mak5er/AirCard-iOS); Facet (huamidev) IconThemeStore/IconLayout/Hotd0gShim design (GPL-3.0); Facet/lara/Nugget/GoldenNugget/Samae for preference key research; RorkSign (Apache-2.0) for on-device IPA signing; attaswift/BigInt (MIT) for Apple ID SRP. See `THIRD_PARTY_NOTICES.md` and `LICENSE-AIRLIFT`.

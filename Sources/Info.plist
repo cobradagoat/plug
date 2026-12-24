@@ -27,6 +27,7 @@
 		<string>prefs</string>
 		<string>app-prefs</string>
 		<string>App-prefs</string>
+		<string>itms-services</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

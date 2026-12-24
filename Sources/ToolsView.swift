@@ -8,6 +8,7 @@ struct ToolsView: View {
         NavigationStack {
             List {
                 appearanceSection
+                sideloadSection
                 systemSection
                 securitySection
                 escapeSection
@@ -57,6 +58,18 @@ struct ToolsView: View {
             Text(L("Appearance"))
         } footer: {
             Text("Liquid Glass preference keys, WebClip icon themes, passcode keypad themes (.passthm), PosterBoard live wallpapers (.tendies) and status bar preferences.")
+        }
+    }
+
+    private var sideloadSection: some View {
+        Section {
+            ForEach([PlugTool.sideload, .multi]) { tool in
+                toolLink(tool)
+            }
+        } header: {
+            Text("Sideloading")
+        } footer: {
+            Text("Built-in IPA signing with a certificate or Apple ID, local OTA installation, and Multi: up to 10 signed app slots with separate containers.")
         }
     }
 

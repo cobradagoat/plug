@@ -39,6 +39,7 @@ struct HomeView: View {
                     if !pinnedTools.isEmpty { pinnedSection }
                     if showHomeSupport { supportSection }
                     appearanceSection
+                    sideloadSection
                     systemSection
                     securitySection
                     if showHomeActivity { activitySection }
@@ -245,6 +246,14 @@ struct HomeView: View {
     private var appearanceSection: some View {
         Section(L("Appearance")) {
             ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar, .homePreview]) { tool in
+                toolRow(tool)
+            }
+        }
+    }
+
+    private var sideloadSection: some View {
+        Section("Sideloading") {
+            ForEach([PlugTool.sideload, .multi]) { tool in
                 toolRow(tool)
             }
         }

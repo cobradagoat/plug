@@ -91,6 +91,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
     case liquidGlass, iconThemer, passcodeTheme, liveWallpapers, welcomeWidget, statusBar
     case mobileGestalt, springboard, extras, customKeys, certificateLists
     case themePacks, homePreview, preflight, backupCenter, settings
+    case sideload, multi
 
     var id: String { rawValue }
 
@@ -112,6 +113,8 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .preflight: return "Pre-flight Check"
         case .backupCenter: return "Backup & Restore"
         case .settings: return "Settings"
+        case .sideload: return "Sideload"
+        case .multi: return "Multi"
         }
     }
 
@@ -133,6 +136,8 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .preflight: return "Checks, diagnostics export"
         case .backupCenter: return "Profiles, backups, restore options"
         case .settings: return "Respring, language, safety"
+        case .sideload: return "Sign & install IPAs · Apple ID or certificate"
+        case .multi: return "LiveContainer-style app slots · up to 10 apps"
         }
     }
 
@@ -154,6 +159,8 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .preflight: return "checklist"
         case .backupCenter: return "externaldrive.fill.badge.timemachine"
         case .settings: return "gearshape.fill"
+        case .sideload: return "arrow.down.app.fill"
+        case .multi: return "square.stack.3d.up.fill"
         }
     }
 
@@ -175,6 +182,8 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .preflight: return Plug.green
         case .backupCenter: return Plug.green
         case .settings: return .gray
+        case .sideload: return Plug.green
+        case .multi: return Plug.purple
         }
     }
 
@@ -201,6 +210,8 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .preflight: PreflightView()
         case .backupCenter: BackupCenterView()
         case .settings: PlugSettingsView()
+        case .sideload: SideloadView()
+        case .multi: MultiView()
         }
     }
 }
