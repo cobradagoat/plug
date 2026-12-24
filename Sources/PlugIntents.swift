@@ -41,7 +41,10 @@ struct ApplyPlugPresetIntent: AppIntent {
             PlugModel.shared.applyPreset(found)
             return true
         }
-        return .result(dialog: applied ? "Applying \(preset.rawValue) preset in Plug." : "Preset not found.")
+        if applied {
+            return .result(dialog: "Applying \(preset.rawValue) preset in Plug.")
+        }
+        return .result(dialog: "Preset not found.")
     }
 }
 

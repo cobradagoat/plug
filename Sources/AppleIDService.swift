@@ -535,7 +535,8 @@ final class AppleIDService {
         if devices.contains(where: { (($0["deviceNumber"] as? String) ?? "").caseInsensitiveCompare(udid) == .orderedSame }) {
             return
         }
-        let name = UIDevice.current.name.isEmpty ? "iPhone" : UIDevice.current.name
+        let deviceName = await MainActor.run { UIDevice.current.name }
+        let name = deviceName.isEmpty ? "iPhone" : deviceName
         do {
             _ = try await developerRequest(
                 path: "ios/addDevice.action",
