@@ -27,7 +27,9 @@ Plug is an iOS 27 tweak suite that brings together every on-device tweak path in
 - **Escape chain** — FaceTime, TCC, KAMUI, worse_query, hotd0g, AirLift; each route reports its exact status and never fakes success.
 - **Diagnostics** — execution log, escape status and runtime support matrix.
 - **Sideload** — built-in IPA signer/installer with two credential modes: import a `.p12` + `.mobileprovision` certificate, or sign in with an Apple ID (GSA SRP + 2FA, automatic device registration, development certificate, App ID and provisioning profile). Signing is done on-device with RorkSign; installation uses a local HTTPS `itms-services` server with a bundled Plug Local OTA CA trust profile. Secrets live in the Keychain and the Apple ID password is never persisted.
-- **Multi** — LiveContainer-style multi-instance mode with a hard limit of **10 apps**. Each slot signs an imported IPA under a unique bundle ID and installs it natively so clones run side by side with separate data containers; slots can be signed, installed, shared, launched or deleted from one screen.
+- **Multi** — LiveContainer-style multi-instance mode with a hard limit of **10 apps**.
+- **Animations & Fonts** — system-wide animation speed (`UIAnimationDragCoefficient`, 0.25×–5× presets) plus SpringBoard animation switches (skip icon fly-in, disable snapshots/parallax, freeze Clock seconds). Import `.ttf`/`.otf`/`.ttc` fonts, preview them, try replacing `SFUI.ttf`/`SFUISoft.ttc` with automatic backup/restore and honest read-back errors on the sealed system volume, or install the font as a configuration profile for apps that support custom fonts.
+ Each slot signs an imported IPA under a unique bundle ID and installs it natively so clones run side by side with separate data containers; slots can be signed, installed, shared, launched or deleted from one screen.
 
 ## UI
 

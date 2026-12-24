@@ -36,6 +36,9 @@ final class OTAInstaller: ObservableObject {
     private var installURL: String = ""
     private var timeoutWork: DispatchWorkItem?
     private var caProfileData: Data?
+    private var fontProfileData: Data?
+    private var pendingFontOpen = false
+    private var pendingCAOpen = false
 
     private init() {}
 
@@ -92,13 +95,52 @@ final class OTAInstaller: ObservableObject {
     // MARK: Trust profile
 
     func installTrustProfile() {
+        pendingCAOpen = true
+        pendingFontOpen = false
         startHelperIfNeeded()
-        if helperRunning, let url = helperURL?.appendingPathComponent("ca.mobileconfig") {
-            UIApplication.shared.open(url)
-            status = "Safari opened the CA profile. In Settings › Profile Downloaded install it, then enable “Plug Local OTA CA” in Settings › General › About › Certificate Trust Settings."
+        if helperRunning {
+            openTrustProfile()
         } else {
-            status = "Could not start the local profile server."
+            status = "Starting local profile server…"
         }
+    }
+
+    private func openTrustProfile() {
+        pendingCAOpen = false
+        guard helperRunning, let url = helperURL?.appendingPathComponent("ca.mobileconfig") else {
+            status = "Could not start the local profile server."
+            return
+        }
+        UIApplication.shared.open(url)
+        status = "Safari opened the CA profile. In Settings › Profile Downloaded install it, then enable “Plug Local OTA CA” in Settings › General › About › Certificate Trust Settings."
+    }
+
+    func installFontProfile(_ data: Data) {
+        fontProfileData = data
+        pendingFontOpen = true
+        pendingCAOpen = false
+        status = "Starting local profile server…"
+        startHelperIfNeeded()
+        if helperRunning { openFontProfile() }
+    }
+
+    private func openFontProfile() {
+        pendingFontOpen = false
+        guard helperRunning, let url = helperURL?.appendingPathComponent("font.mobileconfig") else {
+            status = "Could not start the local profile server."
+            return
+        }
+        UIApplication.shared.open(url)
+        status = "Safari opened the font profile. Install it from Settings › Profile Downloaded."
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
+            guard let self, !self.active else { return }
+            self.stopHelper()
+        }
+    }
+
+    private func flushPendingProfileOpen() {
+        if pendingFontOpen { openFontProfile() }
+        else if pendingCAOpen { openTrustProfile() }
     }
 
     private func startHelperIfNeeded() {
@@ -130,6 +172,7 @@ final class OTAInstaller: ObservableObject {
                     guard let self else { return }
                     self.helperRunning = true
                     self.helperURL = URL(string: "http://127.0.0.1:\(port)/")
+                    self.flushPendingProfileOpen()
                 }
             case .failed, .cancelled:
                 DispatchQueue.main.async {
@@ -277,6 +320,9 @@ final class OTAInstaller: ObservableObject {
         } else if path == "/ca.mobileconfig" {
             respond(connection, status: "200 OK", contentType: "application/x-apple-aspen-config",
                     body: makeCAProfile(), extraHeaders: ["Content-Disposition": "attachment; filename=\"PlugOTA.mobileconfig\""])
+        } else if path == "/font.mobileconfig" {
+            respond(connection, status: "200 OK", contentType: "application/x-apple-aspen-config",
+                    body: fontProfileData ?? Data(), extraHeaders: ["Content-Disposition": "attachment; filename=\"PlugFont.mobileconfig\""])
         } else if path == "/install" {
             let html = installPageHTML()
             respond(connection, status: "200 OK", contentType: "text/html; charset=utf-8", body: Data(html.utf8))

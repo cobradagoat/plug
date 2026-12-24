@@ -1442,6 +1442,132 @@ final class PlugModel: ObservableObject {
         }
     }
 
+    // MARK: System animations & fonts
+
+    private static let emptyPreferencePlist = Data(("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
+        "<plist version=\"1.0\">\n<dict/>\n</plist>\n").utf8)
+
+    /// Writes UIAnimationDragCoefficient and the selected SpringBoard animation switches.
+    func applyAnimationTweaks(dragCoefficient: Double, selections: [AnimationTweak: Bool], respring: Bool) {
+        let clamped = min(max(dragCoefficient, 0.05), 10.0)
+        runWork("Writing animation preferences…", respring: respring) { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            let globalPath = "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
+            let uiKitPath = "/private/var/mobile/Library/Preferences/com.apple.UIKit.plist"
+
+            func ensurePlist(_ path: String) {
+                if mdc_read_file(path) == nil {
+                    _ = mdc_write_file(path, PlugModel.emptyPreferencePlist, false)
+                }
+            }
+            func writeKey(_ path: String, _ key: String, _ value: Any?, _ label: String) {
+                ensurePlist(path)
+                let ok = mdc_set_plist_key(path, key, value, true)
+                if ok {
+                    lines.append("ANIM \(label): \(value == nil ? "removed" : "set")")
+                } else {
+                    lines.append("ANIM \(label): FAIL — \(mdc_last_error())")
+                }
+            }
+
+            let coefficient = NSNumber(value: clamped)
+            writeKey(uiKitPath, "UIAnimationDragCoefficient", coefficient,
+                     "com.apple.UIKit UIAnimationDragCoefficient = \(String(format: "%.2f", clamped))×")
+            writeKey(globalPath, "UIAnimationDragCoefficient", coefficient,
+                     ".GlobalPreferences UIAnimationDragCoefficient = \(String(format: "%.2f", clamped))×")
+
+            for tweak in AnimationTweak.allCases where selections[tweak] != nil {
+                let enabled = selections[tweak] ?? false
+                let value: Any? = enabled ? true : nil
+                writeKey(globalPath, tweak.rawValue, value, "\(tweak.rawValue) \(enabled ? "on" : "off")")
+                writeKey(self.springboardPrefsPath, tweak.rawValue, value,
+                         "\(tweak.rawValue) (SpringBoard) \(enabled ? "on" : "off")")
+            }
+            return lines
+        }
+    }
+
+    /// Attempts to overwrite the sealed system font files with a custom font.
+    /// The original is backed up first (both in MDCBackups and Documents/Plug/Fonts/Backups).
+    func replaceSystemFont(data: Data, target: SystemFontTarget, respring: Bool, completion: @escaping (String) -> Void) {
+        runWork("Replacing \(target.fileName)…", respring: respring, after: { [weak self] in
+            completion(self?.lastMessage ?? "")
+        }) { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            let fm = FileManager.default
+            try? fm.createDirectory(at: FontStore.backupsDir, withIntermediateDirectories: true)
+            let backupURL = FontStore.backupsDir.appendingPathComponent(target.fileName)
+            var foundAny = false
+            for path in target.targetPaths {
+                guard let original = mdc_read_file(path) else { continue }
+                foundAny = true
+                if !fm.fileExists(atPath: backupURL.path) {
+                    try? original.write(to: backupURL, options: .atomic)
+                }
+                var ok = mdc_overwrite_file(path, data, true)
+                var via = "overwrite"
+                if !ok {
+                    let firstError = mdc_last_error()
+                    ok = mdc_write_file(path, data, true)
+                    via = "write"
+                    if !ok {
+                        lines.append("FONT \(path): FAIL — \(firstError); fallback: \(mdc_last_error())")
+                        continue
+                    }
+                }
+                if let check = mdc_read_file(path), check.count >= data.count,
+                   check.prefix(data.count) == data.prefix(data.count) {
+                    lines.append("FONT \(path): replaced via \(via) (\(data.count) B) · backup saved")
+                } else {
+                    lines.append("FONT \(path): FAIL — read-back verification mismatch")
+                }
+            }
+            if !foundAny {
+                lines.append("FONT \(target.fileName): FAIL — target not found or unreadable (\(mdc_last_error()))")
+            }
+            return lines
+        }
+    }
+
+    func restoreSystemFont(target: SystemFontTarget, respring: Bool, completion: @escaping (String) -> Void) {
+        runWork("Restoring \(target.fileName)…", respring: respring, after: { [weak self] in
+            completion(self?.lastMessage ?? "")
+        }) { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            var restored = 0
+            for path in target.targetPaths where mdc_has_backup(path) {
+                if mdc_restore_file(path) {
+                    lines.append("FONT \(path): restored from MDC backup")
+                    restored += 1
+                } else {
+                    lines.append("FONT \(path): FAIL — \(mdc_last_error())")
+                }
+            }
+            if restored == 0 {
+                let backupURL = FontStore.backupsDir.appendingPathComponent(target.fileName)
+                if let backup = try? Data(contentsOf: backupURL) {
+                    for path in target.targetPaths where mdc_read_file(path) != nil {
+                        let ok = mdc_overwrite_file(path, backup, false) || mdc_write_file(path, backup, false)
+                        if ok {
+                            lines.append("FONT \(path): restored from Plug backup (\(backup.count) B)")
+                            restored += 1
+                        } else {
+                            lines.append("FONT \(path): FAIL — \(mdc_last_error())")
+                        }
+                    }
+                }
+            }
+            if restored == 0 && lines.isEmpty {
+                lines.append("FONT \(target.fileName): FAIL — no backup found")
+            }
+            return lines
+        }
+    }
+
     // MARK: Certificate blacklists
 
     private func airliftWriteFiles(pairing: String, files: [(name: String, data: Data)]) throws {

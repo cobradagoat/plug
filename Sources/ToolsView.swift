@@ -51,7 +51,7 @@ struct ToolsView: View {
 
     private var appearanceSection: some View {
         Section {
-            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar, .homePreview]) { tool in
+            ForEach([PlugTool.liquidGlass, .iconThemer, .passcodeTheme, .liveWallpapers, .welcomeWidget, .statusBar, .homePreview, .animationsFonts]) { tool in
                 toolLink(tool)
             }
         } header: {
