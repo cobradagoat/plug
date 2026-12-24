@@ -12,5 +12,6 @@
 #import "PlugArchive.h"
 #import "BQCore.h"
 #import "plug_amfi.h"
+#import "CCBitmapWriter.h"
 
 #endif /* PLUG_BRIDGING_HEADER_H */

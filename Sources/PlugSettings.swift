@@ -92,6 +92,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
     case mobileGestalt, springboard, extras, customKeys, certificateLists
     case themePacks, homePreview, preflight, backupCenter, settings
     case sideload, multi, animationsFonts, dylibs
+    case badges, callTones, carPlay, restrictions, cleaner, resolution, videoWallpapers, systemActions
 
     var id: String { rawValue }
 
@@ -117,6 +118,14 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: return "Multi"
         case .animationsFonts: return "Animations & Fonts"
         case .dylibs: return "Dylib Tweaks"
+        case .badges: return "App Badges"
+        case .systemActions: return "System Actions"
+        case .videoWallpapers: return "Video Wallpapers"
+        case .resolution: return "Change Resolution"
+        case .cleaner: return "Cleaner"
+        case .restrictions: return "Restrictions"
+        case .carPlay: return "CarPlay Wallpaper"
+        case .callTones: return "Call Recording Tones"
         }
     }
 
@@ -142,6 +151,14 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: return "LiveContainer-style app slots · up to 10 apps"
         case .animationsFonts: return "System animation speed · custom font replacement"
         case .dylibs: return "Bundled UI hook dylibs · Plug + signed IPAs"
+        case .badges: return "Set number or text badges · clear all"
+        case .systemActions: return "Screen Time, Watch pairing, OTA block"
+        case .videoWallpapers: return "Video → PosterBoard live wallpaper"
+        case .resolution: return "Display canvas width/height presets"
+        case .cleaner: return "App caches, groups, extensions & logs"
+        case .restrictions: return "UserSettings & supervision switches"
+        case .carPlay: return "Replace Dark/Light .cpbitmap cache"
+        case .callTones: return "Silence disclosure tones · backup/restore"
         }
     }
 
@@ -167,6 +184,14 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: return "square.stack.3d.up.fill"
         case .animationsFonts: return "textformat.size"
         case .dylibs: return "puzzlepiece.extension.fill"
+        case .badges: return "app.badge.fill"
+        case .systemActions: return "wrench.and.screwdriver.fill"
+        case .videoWallpapers: return "film.fill"
+        case .resolution: return "rectangle.ratio.3.to.4"
+        case .cleaner: return "trash.fill"
+        case .restrictions: return "hand.raised.fill"
+        case .carPlay: return "car.fill"
+        case .callTones: return "speaker.slash.fill"
         }
     }
 
@@ -192,6 +217,14 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: return Plug.purple
         case .animationsFonts: return Plug.cyan
         case .dylibs: return Plug.purple
+        case .badges: return Plug.red
+        case .systemActions: return .gray
+        case .videoWallpapers: return Color(hex: 0xFF375F)
+        case .resolution: return Plug.purple
+        case .cleaner: return Plug.green
+        case .restrictions: return Plug.orange
+        case .carPlay: return Plug.cyan
+        case .callTones: return Plug.blue
         }
     }
 
@@ -222,6 +255,14 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: MultiView()
         case .animationsFonts: AnimationsFontsView()
         case .dylibs: DylibTweaksView()
+        case .badges: BadgeToolView()
+        case .systemActions: SystemActionsView()
+        case .videoWallpapers: VideoWallpaperView()
+        case .resolution: ResolutionView()
+        case .cleaner: CleanerView()
+        case .restrictions: RestrictionsView()
+        case .carPlay: CarPlayWallpaperView()
+        case .callTones: CallTonesView()
         }
     }
 }

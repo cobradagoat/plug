@@ -40,6 +40,7 @@ struct HomeView: View {
                     if showHomeSupport { supportSection }
                     appearanceSection
                     sideloadSection
+                    moreToolsSection
                     systemSection
                     securitySection
                     if showHomeActivity { activitySection }
@@ -254,6 +255,14 @@ struct HomeView: View {
     private var sideloadSection: some View {
         Section("Sideloading") {
             ForEach([PlugTool.sideload, .multi]) { tool in
+                toolRow(tool)
+            }
+        }
+    }
+
+    private var moreToolsSection: some View {
+        Section("More Tools") {
+            ForEach([PlugTool.badges, .callTones, .carPlay, .restrictions, .cleaner, .resolution, .videoWallpapers, .systemActions]) { tool in
                 toolRow(tool)
             }
         }

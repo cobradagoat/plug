@@ -1046,6 +1046,66 @@ final class PlugModel: ObservableObject {
             }
             if fontsRestored > 0 { lines.append("Restored \(fontsRestored) original system font(s).") }
 
+            // 7b) Extra Facet/Samae stores with their own backups (Hotd0g direct writes).
+            if let restoredBadges = try? BadgeStore.shared.restoreBackup(), restoredBadges {
+                lines.append("Restored original app badge database.")
+            }
+            if CarPlayWallpaperStore.hasAnyBackup {
+                let count = CarPlayWallpaperStore.restoreAll()
+                if count > 0 { lines.append("Restored \(count) CarPlay wallpaper(s).") }
+            }
+            if ToneStore.shared.isLocked() {
+                try? ToneStore.shared.setLocked(false) { _ in }
+            }
+            if ToneStore.shared.hasBackup {
+                do {
+                    try ToneStore.shared.restore { _ in }
+                    lines.append("Restored original call recording tones.")
+                } catch {
+                    lines.append("Call tone restore: \(error.localizedDescription)")
+                }
+            }
+            for file in ProfileFile.allCases where ProfileStore.hasBackup(file) {
+                do {
+                    try ProfileStore.restore(file) { _ in }
+                    lines.append("Restored \(file.rawValue).")
+                } catch {
+                    lines.append("Restore \(file.rawValue): \(error.localizedDescription)")
+                }
+            }
+            if ProfileStore.hasFootnoteBackup {
+                do {
+                    try ProfileStore.restoreFootnote { _ in }
+                    lines.append("Restored original Lock Screen footnote.")
+                } catch {
+                    lines.append("Footnote restore: \(error.localizedDescription)")
+                }
+            }
+            if ResolutionStore.hasBackup {
+                do {
+                    try ResolutionStore.restore { _ in }
+                    lines.append("Restored original display resolution.")
+                } catch {
+                    lines.append("Resolution restore: \(error.localizedDescription)")
+                }
+            }
+            if SystemActionsStore.hasAnyScreenTimeBackup() {
+                do {
+                    try SystemActionsStore.restoreScreenTime()
+                    lines.append("Restored Screen Time Agent.")
+                } catch {
+                    lines.append("Screen Time restore: \(error.localizedDescription)")
+                }
+            }
+            if SystemActionsStore.hasBackup("com.apple.NanoRegistry.plist") {
+                do {
+                    try SystemActionsStore.restoreWatchCompatibility()
+                    lines.append("Restored NanoRegistry watch compatibility.")
+                } catch {
+                    lines.append("NanoRegistry restore: \(error.localizedDescription)")
+                }
+            }
+
             // 8) Clear saved tweak toggles/settings in Plug (keep app/account/backup prefs).
             let defaults = UserDefaults.standard
             let prefixes = ["gestalt_", "sb_", "pref_", "extra_", "statusbar_", "anim.", "plug.anim."]

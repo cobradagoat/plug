@@ -11,6 +11,7 @@ struct ToolsView: View {
                 appearanceSection
                 sideloadSection
                 systemSection
+                moreToolsSection
                 securitySection
                 escapeSection
                 deviceSection
@@ -77,6 +78,16 @@ struct ToolsView: View {
             Text("Sideloading")
         } footer: {
             Text("Built-in IPA signing with a certificate or Apple ID, local OTA installation, and Multi: up to 10 signed app slots with separate containers.")
+        }
+    }
+
+    private var moreToolsSection: some View {
+        Section("More Tools") {
+            ForEach([PlugTool.badges, .callTones, .carPlay, .restrictions, .cleaner, .resolution, .videoWallpapers, .systemActions]) { tool in
+                toolLink(tool)
+            }
+        } footer: {
+            Text("Badges, call recording tones, CarPlay wallpapers, configuration restrictions, cache cleaner, render resolution, video wallpapers and system actions ported from Facet and Samae.")
         }
     }
 
