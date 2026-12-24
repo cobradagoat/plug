@@ -1351,6 +1351,30 @@ final class PlugModel: ObservableObject {
         }
     }
 
+    // MARK: System Extras preferences
+
+    func applySystemExtras(_ selections: [String: Bool], respring: Bool) {
+        runWork("Writing system extras…", respring: respring) { [weak self] in
+            guard let self else { return [] }
+            var lines: [String] = []
+            for tweak in SystemExtrasCatalog.all where selections[tweak.id] != nil {
+                let enabled = selections[tweak.id] ?? false
+                let value: Any? = enabled ? (tweak.onValue ?? true) : nil
+                var okAll = true
+                for key in [tweak.key] + tweak.companionKeys {
+                    let ok = mdc_set_plist_key(tweak.domain.path, key, value, true)
+                    if !ok {
+                        okAll = false
+                        lines.append("EXTRA \(tweak.title): FAIL — \(mdc_last_error())")
+                        break
+                    }
+                }
+                if okAll { lines.append("EXTRA \(tweak.title): \(enabled ? "on" : "off")") }
+            }
+            return lines
+        }
+    }
+
     // MARK: Certificate blacklists
 
     private func airliftWriteFiles(pairing: String, files: [(name: String, data: Data)]) throws {

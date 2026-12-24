@@ -252,7 +252,7 @@ struct HomeView: View {
 
     private var systemSection: some View {
         Section(L("System Tweaks")) {
-            ForEach([PlugTool.mobileGestalt, .springboard, .customKeys]) { tool in
+            ForEach([PlugTool.mobileGestalt, .springboard, .extras, .customKeys]) { tool in
                 toolRow(tool)
             }
         }
@@ -382,6 +382,9 @@ struct PlugTweakHit: Identifiable {
         }
         for tweak in StatusBarTweak.allCases {
             out.append(PlugTweakHit(id: "status-\(tweak.rawValue)", title: tweak.title, subtitle: tweak.detail, tool: .statusBar))
+        }
+        for tweak in SystemExtrasCatalog.all {
+            out.append(PlugTweakHit(id: "extra-\(tweak.id)", title: tweak.title, subtitle: tweak.detail, tool: .extras))
         }
         return out
     }()

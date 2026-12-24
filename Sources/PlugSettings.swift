@@ -89,7 +89,7 @@ enum PlugLocalization {
 
 enum PlugTool: String, CaseIterable, Identifiable {
     case liquidGlass, iconThemer, passcodeTheme, liveWallpapers, welcomeWidget, statusBar
-    case mobileGestalt, springboard, customKeys, certificateLists
+    case mobileGestalt, springboard, extras, customKeys, certificateLists
     case themePacks, homePreview, preflight, backupCenter, settings
 
     var id: String { rawValue }
@@ -104,6 +104,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .statusBar: return "Status Bar"
         case .mobileGestalt: return "MobileGestalt"
         case .springboard: return "SpringBoard"
+        case .extras: return "System Extras"
         case .customKeys: return "Custom Keys"
         case .certificateLists: return "Certificate Blacklists"
         case .themePacks: return "Theme Packs"
@@ -124,6 +125,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .statusBar: return "Clock, battery, RSSI, Control Center"
         case .mobileGestalt: return "CacheExtra presets"
         case .springboard: return "Recipes & preferences"
+        case .extras: return "Lock screen, power, Safari, Camera, more"
         case .customKeys: return "Any key · any domain"
         case .certificateLists: return "MobileIdentityData presets"
         case .themePacks: return ".plugtheme bundles · share & import"
@@ -144,6 +146,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .statusBar: return "battery.75percent"
         case .mobileGestalt: return "slider.horizontal.3"
         case .springboard: return "square.grid.2x2.fill"
+        case .extras: return "slider.horizontal.3"
         case .customKeys: return "keyboard"
         case .certificateLists: return "checkmark.seal.fill"
         case .themePacks: return "shippingbox.fill"
@@ -164,6 +167,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .statusBar: return Plug.cyan
         case .mobileGestalt: return Plug.purple
         case .springboard: return Plug.accent
+        case .extras: return Plug.purple
         case .customKeys: return Plug.cyan
         case .certificateLists: return Plug.orange
         case .themePacks: return Plug.purple
@@ -189,6 +193,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .statusBar: StatusBarView()
         case .mobileGestalt: GestaltView()
         case .springboard: SpringboardToolsView()
+        case .extras: ExtrasView()
         case .customKeys: CustomKeysView()
         case .certificateLists: BlacklistView()
         case .themePacks: ThemePackView()

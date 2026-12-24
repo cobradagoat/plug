@@ -62,7 +62,7 @@ struct ToolsView: View {
 
     private var systemSection: some View {
         Section {
-            ForEach([PlugTool.mobileGestalt, .springboard, .customKeys]) { tool in
+            ForEach([PlugTool.mobileGestalt, .springboard, .extras, .customKeys]) { tool in
                 toolLink(tool)
             }
         } header: {
