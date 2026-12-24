@@ -82,10 +82,12 @@ struct ToolsView: View {
     }
 
     private var moreToolsSection: some View {
-        Section("More Tools") {
+        Section {
             ForEach([PlugTool.badges, .callTones, .carPlay, .restrictions, .cleaner, .resolution, .videoWallpapers, .systemActions]) { tool in
                 toolLink(tool)
             }
+        } header: {
+            Text("More Tools")
         } footer: {
             Text("Badges, call recording tones, CarPlay wallpapers, configuration restrictions, cache cleaner, render resolution, video wallpapers and system actions ported from Facet and Samae.")
         }
