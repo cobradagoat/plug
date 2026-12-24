@@ -21,6 +21,8 @@ struct PlugApp: App {
             guard let msg else { return }
             LogCenter.shared.append(String(cString: msg))
         }, nil)
+        // Load any bundled tweak dylibs selected in Dylib Tweaks before UI builds.
+        DylibTweakStore.shared.loadAtLaunch()
     }
 
     var body: some Scene {

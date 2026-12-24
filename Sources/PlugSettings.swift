@@ -91,7 +91,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
     case liquidGlass, iconThemer, passcodeTheme, liveWallpapers, welcomeWidget, statusBar
     case mobileGestalt, springboard, extras, customKeys, certificateLists
     case themePacks, homePreview, preflight, backupCenter, settings
-    case sideload, multi, animationsFonts
+    case sideload, multi, animationsFonts, dylibs
 
     var id: String { rawValue }
 
@@ -116,6 +116,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .sideload: return "Sideload"
         case .multi: return "Multi"
         case .animationsFonts: return "Animations & Fonts"
+        case .dylibs: return "Dylib Tweaks"
         }
     }
 
@@ -140,6 +141,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .sideload: return "Sign & install IPAs · Apple ID or certificate"
         case .multi: return "LiveContainer-style app slots · up to 10 apps"
         case .animationsFonts: return "System animation speed · custom font replacement"
+        case .dylibs: return "Bundled UI hook dylibs · Plug + signed IPAs"
         }
     }
 
@@ -164,6 +166,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .sideload: return "arrow.down.app.fill"
         case .multi: return "square.stack.3d.up.fill"
         case .animationsFonts: return "textformat.size"
+        case .dylibs: return "puzzlepiece.extension.fill"
         }
     }
 
@@ -188,6 +191,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .sideload: return Plug.green
         case .multi: return Plug.purple
         case .animationsFonts: return Plug.cyan
+        case .dylibs: return Plug.purple
         }
     }
 
@@ -217,6 +221,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .sideload: SideloadView()
         case .multi: MultiView()
         case .animationsFonts: AnimationsFontsView()
+        case .dylibs: DylibTweaksView()
         }
     }
 }

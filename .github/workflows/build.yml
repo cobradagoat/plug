@@ -28,6 +28,11 @@ jobs:
           ./scripts/fetch_airlift.sh
           ls -lh vendor/AirliftFFI/ios-arm64/libairlift_ffi.a vendor/AirliftFFI/ios-arm64/Headers/airlift.h
 
+      - name: Build tweak dylibs
+        run: |
+          set -euo pipefail
+          ./scripts/build_tweaks.sh
+
       - name: Build unsigned app
         run: |
           set -euo pipefail

@@ -113,6 +113,7 @@ final class SideloadManager: ObservableObject {
         var displayName: String?
         var removeExtensions: Bool
         var removeWatchApps: Bool = false
+        var injectDylibs: Bool = true
         var outputURL: URL
     }
 
@@ -200,6 +201,9 @@ final class SideloadManager: ObservableObject {
 
         await MainActor.run { self.progress = "Signing \(request.ipa.appName) with \(credential.name)…" }
 
+        let injections: [BundleDylibInjection] = request.injectDylibs
+            ? DylibTweakStore.shared.injectionURLs.map { BundleDylibInjection(sourceURL: $0) }
+            : []
         do {
             let outputURL = request.outputURL
             try await Task.detached(priority: .userInitiated) {
@@ -209,7 +213,8 @@ final class SideloadManager: ObservableObject {
                     rootProvisioningProfile: profileData,
                     displayName: displayName,
                     removeExtensions: request.removeExtensions,
-                    removeWatchApps: request.removeWatchApps
+                    removeWatchApps: request.removeWatchApps,
+                    dylibInjections: injections
                 )
                 _ = try RorkSigner.signIPA(
                     at: ipaURL, outputURL: outputURL, identity: identity,

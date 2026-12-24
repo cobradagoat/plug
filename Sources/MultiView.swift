@@ -328,12 +328,14 @@ struct MultiSlotDetailView: View {
     @EnvironmentObject private var store: SideloadStore
     @EnvironmentObject private var manager: SideloadManager
     @EnvironmentObject private var ota: OTAInstaller
+    @ObservedObject private var dylibStore = DylibTweakStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var credentialID: UUID?
     @State private var displayName = ""
     @State private var bundleID = ""
     @State private var removeExtensions = true
     @State private var removeWatchApps = false
+    @State private var injectDylibs = true
     @State private var removeWatchAppsInit = false
     @State private var working = false
     @State private var errorText: String?
@@ -388,6 +390,9 @@ struct MultiSlotDetailView: View {
                         .font(.footnote.monospaced())
                     Toggle("Remove app extensions", isOn: $removeExtensions)
                     Toggle("Remove Watch app", isOn: $removeWatchApps)
+                    if dylibStore.injectableCount > 0 {
+                        Toggle("Inject enabled dylibs (\(dylibStore.injectableCount))", isOn: $injectDylibs)
+                    }
                 } header: {
                     Text("Slot Identity")
                 } footer: {
@@ -548,7 +553,7 @@ struct MultiSlotDetailView: View {
         let request = SideloadManager.SignRequest(
             ipa: ipa, credential: credential, targetBundleID: bundleID,
             displayName: displayName, removeExtensions: removeExtensions,
-            removeWatchApps: removeWatchApps, outputURL: output
+            removeWatchApps: removeWatchApps, injectDylibs: injectDylibs, outputURL: output
         )
         Task {
             do {
@@ -594,7 +599,7 @@ struct MultiSlotDetailView: View {
         let request = SideloadManager.SignRequest(
             ipa: ipa, credential: credential, targetBundleID: bundleID,
             displayName: displayName, removeExtensions: removeExtensions,
-            removeWatchApps: removeWatchApps, outputURL: output
+            removeWatchApps: removeWatchApps, injectDylibs: injectDylibs, outputURL: output
         )
         Task {
             do {

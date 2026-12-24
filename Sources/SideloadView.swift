@@ -620,12 +620,14 @@ struct SideloadIPADetailView: View {
     @EnvironmentObject private var store: SideloadStore
     @EnvironmentObject private var manager: SideloadManager
     @EnvironmentObject private var ota: OTAInstaller
+    @ObservedObject private var dylibStore = DylibTweakStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var credentialID: UUID?
     @State private var targetBundleID: String
     @State private var displayName: String
     @State private var removeExtensions = false
     @State private var removeWatchApps = false
+    @State private var injectDylibs = true
     @State private var signedURL: URL?
     @State private var errorText: String?
     @State private var working = false
@@ -678,6 +680,9 @@ struct SideloadIPADetailView: View {
                 TextField("Display name", text: $displayName)
                 Toggle("Remove app extensions", isOn: $removeExtensions)
                 Toggle("Remove Watch app", isOn: $removeWatchApps)
+                if dylibStore.injectableCount > 0 {
+                    Toggle("Inject enabled dylibs (\(dylibStore.injectableCount))", isOn: $injectDylibs)
+                }
                 if let credential = selectedCredential, !credential.authorizes(bundleID: targetBundleID) && credential.kind == .certificate {
                     Text("This certificate's profile does not authorize \(targetBundleID). Use a wildcard profile or Apple ID mode.")
                         .font(.caption)
@@ -769,7 +774,7 @@ struct SideloadIPADetailView: View {
             ipa: ipa, credential: credential, targetBundleID: cleanBundle,
             displayName: cleanName.isEmpty ? nil : cleanName,
             removeExtensions: removeExtensions, removeWatchApps: removeWatchApps,
-            outputURL: output
+            injectDylibs: injectDylibs, outputURL: output
         )
         Task {
             do {
