@@ -342,8 +342,8 @@ struct AMFIExperimentalView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Array(store.logLines.enumerated().reversed()), id: \.offset) { _, line in
-                    Text(line)
+                ForEach(Array(store.logLines.enumerated().reversed()), id: \.offset) { item in
+                    Text(item.element)
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
