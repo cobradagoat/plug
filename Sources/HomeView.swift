@@ -4,7 +4,6 @@ struct HomeView: View {
     @EnvironmentObject private var model: PlugModel
     @State private var airliftPaired = false
     @State private var query = ""
-    @State private var confirmPanic = false
     @AppStorage("showHomeSupport") private var showHomeSupport = true
     @AppStorage("showHomeActivity") private var showHomeActivity = true
 
@@ -72,12 +71,6 @@ struct HomeView: View {
                 let path = PairingController.pairingFilePath()
                 let attrs = try? FileManager.default.attributesOfItem(atPath: path)
                 airliftPaired = ((attrs?[.size] as? NSNumber)?.intValue ?? 0) > 0
-            }
-            .confirmationDialog(L("Are you sure you want to run Panic Restore?"), isPresented: $confirmPanic, titleVisibility: .visible) {
-                Button(L("Panic Restore"), role: .destructive) { model.performPanicRestore() }
-                Button(L("Cancel"), role: .cancel) {}
-            } message: {
-                Text(L("Panic Restore restores backups, original icons, passcode artwork and removes installed wallpapers, then resprings."))
             }
         }
     }
@@ -177,9 +170,9 @@ struct HomeView: View {
             }
 
             Button(role: .destructive) {
-                confirmPanic = true
+                model.quickPanic()
             } label: {
-                Label(L("Panic Restore"), systemImage: "exclamationmark.triangle.fill")
+                Label("Panic", systemImage: "exclamationmark.triangle.fill")
             }
             .disabled(model.busy || model.panicBusy)
         } header: {

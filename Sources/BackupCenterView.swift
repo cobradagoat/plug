@@ -319,15 +319,22 @@ struct BackupCenterView: View {
 
             Section {
                 Button(role: .destructive) {
+                    model.quickPanic()
+                } label: {
+                    Label("Panic (Respring Immediately)", systemImage: "bolt.trianglebadge.exclamationmark.fill")
+                }
+                .disabled(model.busy || model.panicBusy)
+
+                Button(role: .destructive) {
                     confirmPanic = true
                 } label: {
-                    Label("Panic Restore", systemImage: "exclamationmark.triangle.fill")
+                    Label("Full Panic Restore", systemImage: "exclamationmark.triangle.fill")
                 }
                 .disabled(model.busy || model.panicBusy)
             } header: {
                 Text("Emergency")
             } footer: {
-                Text("Panic Restore restores backed-up system files, original icon layout and passcode artwork, removes installed custom wallpapers, then resprings.")
+                Text("Panic closes the escape lease and resprings immediately. Full Panic Restore restores backed-up system files, icons and passcode artwork, removes installed wallpapers, then resprings.")
             }
 
             if !center.backups.isEmpty {
