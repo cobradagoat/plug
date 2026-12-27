@@ -50,6 +50,9 @@ void log_user(const char *fmt, ...) {
 
 // MARK: KRW compatibility layer adapted to Plug's Terminus engine
 
+uint64_t rwSocketPcb = 0;
+uint64_t controlSocketPcb = 0;
+
 static _Atomic int gPlugNonfatalDepth = 0;
 static _Atomic bool gPlugKrwOpError = false;
 static _Atomic uint64_t gPlugKrwOpErrorCount = 0;
