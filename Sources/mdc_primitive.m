@@ -6,6 +6,7 @@
 // not confirm. Every write can back up to Documents/MDCBackups and restore.
 
 #import "mdc_primitive.h"
+#import "TerminusCore/PlugTerminus.h"
 #import "BQCore.h"
 #import "facetime_escape.h"
 #import "tcc_race_escape.h"
@@ -426,6 +427,19 @@ static NSError *mdc_posix_error(NSString *what, int code) {
 /// then KAMUI's per-directory sandbox extension, then a direct fallback.
 static BOOL mdc_perform_with_access(NSString *path, MDCOpBlock op) {
     if (!g_status.active) {
+        if (PlugTerminusHasSandboxAccess()) {
+            if (!path.length || ![path isAbsolutePath]) {
+                mdc_set_error_locked(@"escape: target must be an absolute path");
+                return NO;
+            }
+            NSError *err = nil;
+            if (op(&err)) {
+                g_lastVia = @"terminus-sandbox";
+                return YES;
+            }
+            mdc_set_error_locked(err.localizedDescription ?: @"terminus sandbox: operation failed");
+            return NO;
+        }
         mdc_set_error_locked(@"escape: not open; enable the escape lease first");
         return NO;
     }

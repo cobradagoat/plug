@@ -30,4 +30,12 @@ FOUNDATION_EXPORT void PlugTerminusShutdown(void);
 FOUNDATION_EXPORT int PlugTerminusKRead(uint64_t address, void *output, size_t size);
 FOUNDATION_EXPORT int PlugTerminusKWrite(uint64_t address, const void *input, size_t size);
 
+/// Filesystem sandbox escape using Terminus kernel R/W. Issues read-write
+/// sandbox extension tokens for "/" and "/private/var" and consumes them in
+/// this process. Tokens are cached for this boot in
+/// Documents/.plug_terminus_tokens.plist and re-consumed on later launches.
+FOUNDATION_EXPORT BOOL PlugTerminusHasSandboxAccess(void);
+FOUNDATION_EXPORT void PlugTerminusConsumeCachedSandboxTokens(void);
+FOUNDATION_EXPORT void PlugTerminusGrantSandboxAccess(PlugTerminusLogHandler _Nullable handler);
+
 NS_ASSUME_NONNULL_END

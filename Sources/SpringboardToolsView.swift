@@ -62,7 +62,7 @@ struct SpringboardToolsView: View {
             } header: {
                 Label("Preferences", systemImage: "gearshape.2.fill")
             } footer: {
-                Text("Writes SBHideLowPowerAlerts, SBDontLockAfterCrash, SBShowRSSI and SBShowGSMRSSI into com.apple.springboard.plist through the active escape lease.")
+                Text("Writes SpringBoard and .GlobalPreferences keys through the active escape lease or Terminus sandbox tokens (grant them on the Terminus KRW screen). Respring after applying.")
             }
 
             Section {

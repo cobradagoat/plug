@@ -173,9 +173,29 @@ enum SpringboardPref: String, CaseIterable, Identifiable {
     case dontLockAfterRespring = "SBDontLockAfterCrash"
     case wifiRSSI = "SBShowRSSI"
     case cellularRSSI = "SBShowGSMRSSI"
+    case noIconFlyIn = "SBDisableIconFlyInAnimation"
+    case noSnapshots = "SBDisableSnapshots"
+    case noParallax = "SBDisableParallax"
+    case noChargingBanner = "SBHideACPower"
+    case stayAwakeOnAC = "SBDontDimOrLockOnAC"
+    case noBreadcrumb = "SBNeverBreadcrumb"
+    case hideDynamicIsland = "SBSuppressDynamicIslandCompletely"
 
     var id: String { rawValue }
     var defaultsKey: String { "pref_\(rawValue)" }
+
+    var usesGlobalDomain: Bool {
+        switch self {
+        case .noIconFlyIn, .noSnapshots, .noParallax: return true
+        default: return false
+        }
+    }
+
+    var path: String {
+        usesGlobalDomain
+            ? "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
+            : "/var/mobile/Library/Preferences/com.apple.springboard.plist"
+    }
 
     var title: String {
         switch self {
@@ -183,6 +203,13 @@ enum SpringboardPref: String, CaseIterable, Identifiable {
         case .dontLockAfterRespring: return "Don't Lock After Respring"
         case .wifiRSSI: return "Numeric Wi-Fi Strength"
         case .cellularRSSI: return "Numeric Cellular Strength"
+        case .noIconFlyIn: return "Disable Icon Fly-In"
+        case .noSnapshots: return "Disable Switcher Snapshots"
+        case .noParallax: return "Disable Parallax"
+        case .noChargingBanner: return "Hide Charging Banner"
+        case .stayAwakeOnAC: return "Stay Awake While Charging"
+        case .noBreadcrumb: return "Hide Back-to-App Breadcrumb"
+        case .hideDynamicIsland: return "Hide Dynamic Island UI"
         }
     }
 
@@ -192,6 +219,13 @@ enum SpringboardPref: String, CaseIterable, Identifiable {
         case .dontLockAfterRespring: return "Stay unlocked after a respring"
         case .wifiRSSI: return "Show Wi-Fi RSSI instead of bars"
         case .cellularRSSI: return "Show cellular RSSI instead of bars"
+        case .noIconFlyIn: return "Skip the Home Screen icon fly-in after unlocking"
+        case .noSnapshots: return "Stop capturing App Switcher snapshots"
+        case .noParallax: return "Turn off wallpaper and icon tilt parallax"
+        case .noChargingBanner: return "Hide the on-screen charging notice"
+        case .stayAwakeOnAC: return "Prevent auto-dim and lock while charging"
+        case .noBreadcrumb: return "Remove the top-left back-to-app chip"
+        case .hideDynamicIsland: return "Suppress the software Dynamic Island overlay"
         }
     }
 
@@ -201,6 +235,13 @@ enum SpringboardPref: String, CaseIterable, Identifiable {
         case .dontLockAfterRespring: return "lock.open.fill"
         case .wifiRSSI: return "wifi"
         case .cellularRSSI: return "antenna.radiowaves.left.and.right"
+        case .noIconFlyIn: return "arrow.down.right.circle"
+        case .noSnapshots: return "rectangle.stack.badge.minus"
+        case .noParallax: return "square.on.square"
+        case .noChargingBanner: return "bolt.slash.fill"
+        case .stayAwakeOnAC: return "sun.max.fill"
+        case .noBreadcrumb: return "chevron.left.circle"
+        case .hideDynamicIsland: return "capsule.fill"
         }
     }
 }
@@ -599,6 +640,8 @@ final class PlugModel: ObservableObject {
             UserDefaults.standard.set(PlugEscapeChoice.auto.rawValue, forKey: "plug.preferredEscape")
             appendLog("[runtime] \(IOSRuntime.versionBuildLabel) · \(restored.title) is unavailable: \(restored.support.reason ?? "blocked")")
         }
+        PlugTerminusConsumeCachedSandboxTokens()
+        syncEscape()
     }
 
     // MARK: Logging
@@ -696,12 +739,18 @@ final class PlugModel: ObservableObject {
 
     private func syncEscape() {
         let s = mdc_status()
-        escapeActive = s.active
-        escapeProvider = s.providerName
+        let terminusAccess = PlugTerminusHasSandboxAccess()
+        escapeActive = s.active || terminusAccess
+        escapeProvider = s.active ? s.providerName : (terminusAccess ? "Terminus sandbox" : s.providerName)
         faceTimeEscaped = s.faceTimeEscaped
         tccEscaped = s.tccEscaped
         kamuiEscaped = s.kamuiEscaped
         kamuiReady = s.kamuiReady
+    }
+
+    /// Re-reads escape state after Terminus grants sandbox tokens.
+    func refreshEscapeState() {
+        syncEscape()
     }
 
     func respring() {
@@ -1303,7 +1352,7 @@ final class PlugModel: ObservableObject {
         var lines: [String] = []
         for pref in SpringboardPref.allCases where selections[pref] != nil {
             let enabled = selections[pref] ?? false
-            let ok = mdc_set_plist_key(springboardPrefsPath, pref.rawValue, enabled, true)
+            let ok = mdc_set_plist_key(pref.path, pref.rawValue, enabled, true)
             if ok {
                 lines.append("PREF \(pref.title): \(enabled ? "on" : "off")")
             } else {

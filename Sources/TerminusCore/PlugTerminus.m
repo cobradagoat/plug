@@ -1,11 +1,15 @@
 #import "PlugTerminus.h"
 
 #import "terminus/krw/krw.h"
+#import "terminus/krw/sandbox_token.h"
 #import "terminus/krw/target_profile.h"
 
 #import <UIKit/UIKit.h>
 #import <sys/sysctl.h>
+#import <fcntl.h>
 #import <unistd.h>
+
+extern int64_t sandbox_extension_consume(const char *token);
 
 NSNotificationName const PlugTerminusDidUpdateNotification =
     @"PlugTerminusDidUpdateNotification";
@@ -22,6 +26,8 @@ static PlugTerminusLogHandler gHandler;
 static NSString *gLastMessage;
 static BOOL gRunning;
 static BOOL gReady;
+static BOOL gSandboxReady;
+static BOOL gSandboxCacheChecked;
 
 static NSString *SysctlString(const char *name) {
     size_t size = 0;
@@ -256,6 +262,108 @@ void PlugTerminusShutdown(void) {
 int PlugTerminusKRead(uint64_t address, void *output, size_t size) {
     return krw_kreadbuf(address, output, size);
 }
+static NSString *SandboxTokenCachePath(void) {
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    return docs.length ? [docs stringByAppendingPathComponent:@".plug_terminus_tokens.plist"] : nil;
+}
+
+static NSString *SandboxBootIdentity(void) {
+    NSString *boot = SysctlString("kern.bootsessionuuid");
+    if (boot.length) return boot;
+    struct timeval tv = {0};
+    size_t size = sizeof(tv);
+    if (sysctlbyname("kern.boottime", &tv, &size, NULL, 0) == 0 && tv.tv_sec > 0) {
+        return [NSString stringWithFormat:@"boot-%lld", (long long)tv.tv_sec];
+    }
+    return @"";
+}
+
+static BOOL ProbeSandboxWrite(void) {
+    const char *probe = "/private/var/mobile/.plug_sbx_probe";
+    int fd = open(probe, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return NO;
+    close(fd);
+    unlink(probe);
+    return YES;
+}
+
+static BOOL ConsumeTokenDictionary(NSDictionary<NSString *, NSString *> *tokens) {
+    BOOL any = NO;
+    for (NSString *path in tokens) {
+        NSString *token = tokens[path];
+        if (![token isKindOfClass:NSString.class] || !token.length) continue;
+        int64_t handle = sandbox_extension_consume(token.UTF8String);
+        AppendLog([NSString stringWithFormat:@"[SBX] consume %@ -> handle %lld", path, handle]);
+        if (handle >= 0) any = YES;
+    }
+    return any;
+}
+
+BOOL PlugTerminusHasSandboxAccess(void) {
+    if (!gSandboxCacheChecked) PlugTerminusConsumeCachedSandboxTokens();
+    return gSandboxReady;
+}
+
+void PlugTerminusConsumeCachedSandboxTokens(void) {
+    if (gSandboxCacheChecked) return;
+    gSandboxCacheChecked = YES;
+    NSString *cachePath = SandboxTokenCachePath();
+    NSDictionary *cache = cachePath ? [NSDictionary dictionaryWithContentsOfFile:cachePath] : nil;
+    NSString *boot = SandboxBootIdentity();
+    NSDictionary *tokens = [cache[@"tokens"] isKindOfClass:NSDictionary.class] ? cache[@"tokens"] : nil;
+    if (!boot.length || ![cache[@"boot"] isEqual:boot] || !tokens.count) return;
+    ConsumeTokenDictionary(tokens);
+    gSandboxReady = ProbeSandboxWrite();
+}
+
+void PlugTerminusGrantSandboxAccess(PlugTerminusLogHandler _Nullable handler) {
+    if (!PlugTerminusIsReady()) {
+        SetMessage(@"Start Terminus KRW before granting sandbox access");
+        return;
+    }
+    @synchronized (gLock()) {
+        if (gRunning) return;
+        gRunning = YES;
+        gHandler = [handler copy];
+    }
+    SetMessage(@"Issuing sandbox extension tokens via Terminus…");
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            AppendLog(@"Requesting Terminus sandbox extension tokens for / and /private/var");
+            NSString *failure = nil;
+            krw_log_block_t logger = ^(NSString *line) { AppendLog(line); };
+            NSDictionary<NSString *, NSString *> *tokens = krw_sandbox_issue_tokens(
+                @[@"/", @"/private/var"], logger, &failure);
+            BOOL ok = tokens.count > 0;
+            if (ok) {
+                ConsumeTokenDictionary(tokens);
+                gSandboxReady = ProbeSandboxWrite();
+                ok = gSandboxReady;
+                if (ok) {
+                    NSString *cachePath = SandboxTokenCachePath();
+                    NSString *boot = SandboxBootIdentity();
+                    if (cachePath.length && boot.length) {
+                        NSDictionary *cache = @{@"boot": boot, @"tokens": tokens};
+                        [cache writeToFile:cachePath atomically:YES];
+                    }
+                }
+            }
+            NSString *message;
+            if (ok) {
+                message = [NSString stringWithFormat:@"Sandbox escape active: %lu token(s) issued",
+                           (unsigned long)tokens.count];
+            } else {
+                message = [NSString stringWithFormat:@"Sandbox escape failed: %@",
+                           failure.length ? failure : @"probe write denied"];
+            }
+            AppendLog(message);
+            @synchronized (gLock()) { gRunning = NO; gHandler = nil; }
+            SetMessage(message);
+            PersistTranscript();
+        }
+    });
+}
+
 
 int PlugTerminusKWrite(uint64_t address, const void *input, size_t size) {
     return krw_kwritebuf(address, input, size);

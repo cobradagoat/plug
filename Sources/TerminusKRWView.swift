@@ -11,6 +11,7 @@ final class TerminusKRWModel: ObservableObject {
     @Published var profile = ""
     @Published var device = ""
     @Published var kernelcache = ""
+    @Published var sandboxReady = false
 
     private var timer: Timer?
 
@@ -34,6 +35,7 @@ final class TerminusKRWModel: ObservableObject {
         let newDevice = PlugTerminusDeviceDescription()
         let newKernelcache = PlugTerminusKernelcachePath()
         let newSupported = PlugTerminusBuildSupported()
+        let newSandbox = PlugTerminusHasSandboxAccess()
 
         if running != newRunning { running = newRunning }
         if ready != newReady { ready = newReady }
@@ -44,10 +46,19 @@ final class TerminusKRWModel: ObservableObject {
         if device != newDevice { device = newDevice }
         if kernelcache != newKernelcache { kernelcache = newKernelcache }
         if supported != newSupported { supported = newSupported }
+        if sandboxReady != newSandbox {
+            sandboxReady = newSandbox
+            if newSandbox { DispatchQueue.main.async { PlugModel.shared.refreshEscapeState() } }
+        }
     }
 
     func start() {
         PlugTerminusStart(nil)
+        refresh()
+    }
+
+    func grantSandbox() {
+        PlugTerminusGrantSandboxAccess(nil)
         refresh()
     }
 
@@ -100,6 +111,13 @@ struct TerminusKRWView: View {
                 }
                 .disabled(model.running || !model.supported)
                 Button {
+                    model.grantSandbox()
+                } label: {
+                    Label(model.sandboxReady ? "Sandbox Access Active" : "Grant Filesystem Sandbox Access",
+                          systemImage: model.sandboxReady ? "lock.open.fill" : "folder.badge.plus")
+                }
+                .disabled(!model.ready || model.running || model.sandboxReady)
+                Button {
                     model.probe()
                 } label: {
                     Label("Run KRW Probe", systemImage: "checkmark.shield.fill")
@@ -114,13 +132,14 @@ struct TerminusKRWView: View {
             } header: {
                 Text("Kernel Read / Write")
             } footer: {
-                Text("Automatic profile derivation: static Terminus profile when present, otherwise the exact-build kernelcache is downloaded with libgrabkernel2, parsed with KPF and converted into a KRWTargetProfile. KASLR uses the freed-page disclosure resolver. No profile is guessed.")
+                Text("Automatic profile derivation: static Terminus profile when present, otherwise the exact-build kernelcache is downloaded with libgrabkernel2, parsed with KPF and converted into a KRWTargetProfile. KASLR uses the freed-page disclosure resolver. No profile is guessed. Grant Filesystem Sandbox Access uses the live KRW session to issue sandbox extension tokens for / and /private/var so Plug's SpringBoard/system preference tools can write files after a respring; tokens are cached for this boot.")
             }
 
             Section {
                 LabeledContent("Device", value: model.device)
                 LabeledContent("Profile", value: model.profile)
                 LabeledContent("Build supported", value: model.supported ? "Yes" : "No")
+                LabeledContent("Sandbox access", value: model.sandboxReady ? "Granted" : "No")
                 LabeledContent("Kernelcache") {
                     Text(model.kernelcache.isEmpty ? "—" : model.kernelcache)
                         .font(.caption2.monospaced())
