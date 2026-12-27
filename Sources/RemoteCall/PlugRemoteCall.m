@@ -87,6 +87,10 @@ BOOL PlugRemoteCallHasProfile(void) {
     return YES;
 }
 
+NSString *PlugRemoteCallProfileDescription(void) {
+    return terminus_bridge_remotecall_profile_description() ?: @"";
+}
+
 BOOL PlugRemoteCallIsReady(void) {
     @synchronized (RCLock()) { return gReady && remote_call_has_local_state(); }
 }

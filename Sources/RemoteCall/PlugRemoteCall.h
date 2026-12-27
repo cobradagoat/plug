@@ -9,6 +9,7 @@ FOUNDATION_EXPORT void PlugRemoteCallAppendLogCString(const char *msg);
 FOUNDATION_EXPORT NSString *PlugRemoteCallTranscript(void);
 FOUNDATION_EXPORT void PlugRemoteCallClearTranscript(void);
 FOUNDATION_EXPORT BOOL PlugRemoteCallHasProfile(void);
+FOUNDATION_EXPORT NSString *PlugRemoteCallProfileDescription(void);
 FOUNDATION_EXPORT BOOL PlugRemoteCallIsReady(void);
 FOUNDATION_EXPORT BOOL PlugRemoteCallIsBusy(void);
 FOUNDATION_EXPORT NSString *PlugRemoteCallStatus(void);

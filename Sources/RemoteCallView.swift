@@ -3,6 +3,7 @@ import SwiftUI
 final class RemoteCallModel: ObservableObject {
     @Published var terminusReady = false
     @Published var profileAvailable = false
+    @Published var profileDescription = ""
     @Published var ready = false
     @Published var busy = false
     @Published var status = "Idle"
@@ -41,12 +42,14 @@ final class RemoteCallModel: ObservableObject {
     func refresh() {
         let nt = PlugTerminusIsReady()
         let np = PlugRemoteCallHasProfile()
+        let npd = PlugRemoteCallProfileDescription()
         let nr = PlugRemoteCallIsReady()
         let nb = PlugRemoteCallIsBusy()
         let ns = PlugRemoteCallStatus()
         let nTr = PlugRemoteCallTranscript()
         if terminusReady != nt { terminusReady = nt }
         if profileAvailable != np { profileAvailable = np }
+        if profileDescription != npd { profileDescription = npd }
         if ready != nr { ready = nr }
         if busy != nb { busy = nb }
         if status != ns { status = ns }
@@ -159,6 +162,12 @@ struct RemoteCallView: View {
                 } else if !model.profileAvailable {
                     Label("No RemoteCall profile for this device/build", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(Plug.orange)
+                }
+                if !model.profileDescription.isEmpty {
+                    Text(model.profileDescription)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
                 if model.busy { ProgressView("Working…") }
                 Button {
