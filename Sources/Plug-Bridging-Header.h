@@ -13,5 +13,6 @@
 #import "BQCore.h"
 #import "plug_amfi.h"
 #import "CCBitmapWriter.h"
+#import "TerminusCore/PlugTerminus.h"
 
 #endif /* PLUG_BRIDGING_HEADER_H */

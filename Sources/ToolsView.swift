@@ -12,6 +12,7 @@ struct ToolsView: View {
                 sideloadSection
                 systemSection
                 moreToolsSection
+                kernelSection
                 securitySection
                 escapeSection
                 deviceSection
@@ -102,6 +103,16 @@ struct ToolsView: View {
             Text(L("System Tweaks"))
         } footer: {
             Text("MobileGestalt CacheExtra presets, SpringBoard recipes and preferences, and custom preference keys.")
+        }
+    }
+
+    private var kernelSection: some View {
+        Section {
+            toolLink(.terminus)
+        } header: {
+            Text("Kernel")
+        } footer: {
+            Text("Terminus ANE kernel read/write for iOS 27.0–27.2.1. Static profiles are used when present; otherwise the exact-build kernelcache is downloaded and KPF derives the device profile and offsets automatically.")
         }
     }
 

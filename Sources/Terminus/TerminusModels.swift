@@ -20,30 +20,15 @@ struct TerminusDeviceProfile: Codable, Identifiable, Hashable {
     let displayName: String
 
     static let publishedProfiles: [TerminusDeviceProfile] = [
-        .init(
-            productType: "iPad16,1",
-            build: "24B156",
-            minimumOS: "27.0",
-            maximumOS: "27.2.1",
-            architecture: "arm64",
-            displayName: "iPad mini (A17 Pro)"
-        ),
-        .init(
-            productType: "iPhone12,8",
-            build: "24B156",
-            minimumOS: "27.0",
-            maximumOS: "27.2.1",
-            architecture: "arm64",
-            displayName: "iPhone SE (2nd generation)"
-        ),
-        .init(
-            productType: "iPhone19,2",
-            build: "24A446",
-            minimumOS: "27.0",
-            maximumOS: "27.2.1",
-            architecture: "arm64",
-            displayName: "iPhone 18 Pro"
-        )
+        .init(productType: "iPad16,1", build: "24B156", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPad mini (A17 Pro)"),
+        .init(productType: "iPhone12,1", build: "24B156", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone 11"),
+        .init(productType: "iPhone12,3", build: "24B156", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone 11 Pro"),
+        .init(productType: "iPhone12,8", build: "24A446", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone SE (2nd generation)"),
+        .init(productType: "iPhone12,8", build: "24B156", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone SE (2nd generation)"),
+        .init(productType: "iPhone17,5", build: "24A446", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone 16e"),
+        .init(productType: "iPhone19,2", build: "24A446", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone 18 Pro"),
+        .init(productType: "iPhone19,4", build: "24A94425", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone Duo"),
+        .init(productType: "iPhone19,4", build: "24C65", minimumOS: "27.0", maximumOS: "27.2.1", architecture: "arm64", displayName: "iPhone Duo")
     ]
 }
 

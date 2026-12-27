@@ -35,11 +35,7 @@ final class TerminusDeviceDetector {
     }
 
     private static func buildVersion() -> String {
-        let value = ProcessInfo.processInfo.environment["OS_BUILD_VERSION"]
-        if let value, !value.isEmpty {
-            return value
-        }
-
-        return "Unknown"
+        let value = IOSRuntime.kernOSVersion()
+        return value.isEmpty ? "Unknown" : value
     }
 }

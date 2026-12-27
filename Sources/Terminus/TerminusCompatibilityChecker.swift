@@ -7,10 +7,21 @@ struct TerminusCompatibilityChecker {
         profiles: [TerminusDeviceProfile] = TerminusDeviceProfile.publishedProfiles
     ) -> TerminusCompatibility {
 
-        guard let profile = profiles.first(where: {
+        let exactProfile = profiles.first(where: {
             $0.productType == device.productType &&
             $0.build == device.build
-        }) else {
+        })
+        let is27Window = version(device.osVersion, isBetween: "27.0", and: "27.2.1") &&
+            (device.build.hasPrefix("24A") || device.build.hasPrefix("24B"))
+        guard let profile = exactProfile else {
+            if is27Window {
+                return TerminusCompatibility(
+                    status: .supported,
+                    device: device,
+                    profile: nil,
+                    message: "No static profile; KPF derives an exact profile and offsets from this device's kernelcache."
+                )
+            }
             return TerminusCompatibility(
                 status: .profileMissing,
                 device: device,

@@ -93,6 +93,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
     case themePacks, homePreview, preflight, backupCenter, settings
     case sideload, multi, animationsFonts, dylibs
     case badges, callTones, carPlay, restrictions, cleaner, resolution, videoWallpapers, systemActions
+    case terminus
 
     var id: String { rawValue }
 
@@ -126,6 +127,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .restrictions: return "Restrictions"
         case .carPlay: return "CarPlay Wallpaper"
         case .callTones: return "Call Recording Tones"
+        case .terminus: return "Terminus KRW"
         }
     }
 
@@ -159,6 +161,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .restrictions: return "UserSettings & supervision switches"
         case .carPlay: return "Replace Dark/Light .cpbitmap cache"
         case .callTones: return "Silence disclosure tones · backup/restore"
+        case .terminus: return "ANE kernel R/W · automatic KPF profile"
         }
     }
 
@@ -217,6 +220,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: return Plug.purple
         case .animationsFonts: return Plug.cyan
         case .dylibs: return Plug.purple
+        case .terminus: return Plug.accent
         case .badges: return Plug.red
         case .systemActions: return .gray
         case .videoWallpapers: return Color(hex: 0xFF375F)
@@ -255,6 +259,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: MultiView()
         case .animationsFonts: AnimationsFontsView()
         case .dylibs: DylibTweaksView()
+        case .terminus: TerminusKRWView()
         case .badges: BadgeToolView()
         case .systemActions: SystemActionsView()
         case .videoWallpapers: VideoWallpaperView()
