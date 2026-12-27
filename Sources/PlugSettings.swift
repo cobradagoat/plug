@@ -94,6 +94,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
     case sideload, multi, animationsFonts, dylibs
     case badges, callTones, carPlay, restrictions, cleaner, resolution, videoWallpapers, systemActions
     case terminus
+    case remotecall
 
     var id: String { rawValue }
 
@@ -128,6 +129,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .carPlay: return "CarPlay Wallpaper"
         case .callTones: return "Call Recording Tones"
         case .terminus: return "Terminus KRW"
+        case .remotecall: return "RemoteCall & Tweaks"
         }
     }
 
@@ -162,6 +164,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .carPlay: return "Replace Dark/Light .cpbitmap cache"
         case .callTones: return "Silence disclosure tones · backup/restore"
         case .terminus: return "ANE kernel R/W · automatic KPF profile"
+        case .remotecall: return "SpringBoard RemoteCall · live tweaks"
         }
     }
 
@@ -188,6 +191,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .animationsFonts: return "textformat.size"
         case .dylibs: return "puzzlepiece.extension.fill"
         case .terminus: return "memorychip.fill"
+        case .remotecall: return "wand.and.stars"
         case .badges: return "app.badge.fill"
         case .systemActions: return "wrench.and.screwdriver.fill"
         case .videoWallpapers: return "film.fill"
@@ -222,6 +226,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .animationsFonts: return Plug.cyan
         case .dylibs: return Plug.purple
         case .terminus: return Plug.accent
+        case .remotecall: return Plug.orange
         case .badges: return Plug.red
         case .systemActions: return .gray
         case .videoWallpapers: return Color(hex: 0xFF375F)
@@ -261,6 +266,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .animationsFonts: AnimationsFontsView()
         case .dylibs: DylibTweaksView()
         case .terminus: TerminusKRWView()
+        case .remotecall: RemoteCallView()
         case .badges: BadgeToolView()
         case .systemActions: SystemActionsView()
         case .videoWallpapers: VideoWallpaperView()

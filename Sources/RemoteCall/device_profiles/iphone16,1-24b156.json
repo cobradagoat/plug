@@ -1,0 +1,156 @@
+{
+  "addresses": {
+    "bulk_read_ack_control_base": "0xfffffff00b328118",
+    "bulk_read_ack_data_base": "0xfffffff00b3b67f0",
+    "bulk_read_control_base": "0xfffffff00b3281e0",
+    "bulk_read_data_base": "0xfffffff00b3b68ec",
+    "host_vm_info64_control_base": "0xfffffff00b3280f0",
+    "host_vm_info64_data_base": "0xfffffff00b3b6650",
+    "host_vm_info64_size": "0x1a0",
+    "image_size": "0x452c000",
+    "scratch_base": "0xfffffff00b508130",
+    "scratch_size": "0x3000",
+    "static_kernel_base": "0xfffffff00700c000",
+    "text_exec_base": "0xfffffff00a7d4000",
+    "text_exec_probe_size": "0x100000",
+    "trace_ring_base": "0xfffffff00b4f3130",
+    "trace_ring_counter": "0xfffffff00b50b130"
+  },
+  "ane_interface": "com.apple.driver.AppleH16ANEInterface",
+  "build": "24B156",
+  "evidence": {
+    "bulk_read_derivation": "Same-build H16 host-statistics cache offsets relative to host VM cache addresses derived from the iPhone16,1 kernelcache.",
+    "graphics_data_base": "0xfffffff00b4ee708",
+    "graphics_data_size": "0x1ca48",
+    "host_stats_signature": "0xfffffff00a81cd04",
+    "host_stats_variant": "umull",
+    "scratch_derivation": "H16 trace counter minus 0x3000, matching the same-build iPad16,1 H16 profile.",
+    "trace_counter_offset": "0x1ca28",
+    "trace_ring_offset": "0x4a28"
+  },
+  "kernel_sha256": "0e72702415481c9b9c7b0a8c4fffe440790cc8e00abf2ce3b47b71723d284d10",
+  "machine": "iPhone16,1",
+  "runtime_validated": true,
+  "runtime_validation": {
+    "build": "24B156",
+    "capabilities": "0xfef",
+    "date": "2026-12-26",
+    "device": "iPhone 15 Pro (iPhone16,1)",
+    "proof": "KASLR and kernel I/O conformance passed on the physical device."
+  },
+  "schema": 1,
+  "status": "runtime-validated",
+  "templates": [
+    {
+      "name": "read_template",
+      "sha256": "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
+      "size": 65536
+    },
+    {
+      "name": "write_max_template",
+      "sha256": "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
+      "size": 81920
+    },
+    {
+      "name": "write_exact6_template",
+      "sha256": "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
+      "size": 81920
+    },
+    {
+      "name": "zero_template",
+      "sha256": "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
+      "size": 65536
+    }
+  ],
+  "templates_validated": true,
+  "remotecall": {
+    "proc_ro": "0x18",
+    "proc_ro_pr_task": "0x8",
+    "proc_ro_ucred": "0x30",
+    "ucred_cr_label": "0x78",
+    "label_amfi": "0x8",
+    "label_sandbox": "0x10",
+    "proc_pid": "0x60",
+    "proc_stat": "0x64",
+    "proc_flag": "0x454",
+    "proc_textvp": "0x538",
+    "proc_fd": "0xd0",
+    "proc_name": "0x56d",
+    "task_map": "0x28",
+    "task_threads_next": "0x50",
+    "task_itk_space": "0x310",
+    "task_exc_guard": "0x614",
+    "thread_t_tro": "0x410",
+    "thread_ast": "0x42c",
+    "thread_ctid": "0x4e8",
+    "thread_options": "0xc8",
+    "thread_mutex_lck_mtx_data": "0x438",
+    "thread_task_threads_next": "0x400",
+    "thread_machine_upcb": "0x110",
+    "thread_machine_contextdata": "0x108",
+    "thread_machine_kstackptr": "0x150",
+    "thread_machine_rop_pid": "0x1c8",
+    "thread_machine_jop_pid": "0x1d0",
+    "thread_mach_exc_info_os_reason": "0x3b0",
+    "thread_mach_exc_info_exception_type": "0x3b4",
+    "thread_mach_exc_info_code": "0x3b8",
+    "thread_ro_tro_proc": "0x18",
+    "thread_ro_tro_task": "0x28",
+    "vm_map_hdr": "0x0",
+    "vm_map_header_nentries": "0x28",
+    "vm_map_header_links_next": "0x0",
+    "vm_map_entry_links_next": "0x8",
+    "vm_map_entry_vme_object_or_delta": "0x28",
+    "vm_map_entry_vme_alias": "0x30",
+    "vm_object_vo_un1_vou_size": "0x18",
+    "vm_object_ref_count": "0x28",
+    "vm_named_entry_backing_copy": "0x10",
+    "vm_named_entry_size": "0x20",
+    "ipc_space_is_table": "0x48",
+    "ipc_entry_ie_object": "0x0",
+    "ipc_port_ip_kobject": "0x50",
+    "sizeof_ipc_entry": "0x18",
+    "namecache_nc_vp": "0x50",
+    "namecache_nc_child_tqe_next": "0x10",
+    "namecache_nc_dvp": "0x48",
+    "namecache_nc_name": "0x60",
+    "vnode_v_ncchildren_tqh_first": "0x30",
+    "vm_map_entry_flags": "0x38",
+    "vm_map_entry_start": "0x10",
+    "vm_map_entry_end": "0x18",
+    "vm_map_entry_size": "0x40",
+    "vm_map_page_shift": "0x2c",
+    "vm_map_lock": "0x30",
+    "vm_map_pmap": "0x58",
+    "vm_map_entry_wired_count": "0x3c",
+    "vm_map_copy_first_entry": "0x0",
+    "evidence": {
+      "lara_offsets_db": "Ping-2o/ios-offsets-db profiles/lara/iphone16,1-24b156.json (Ed25519-signed, profile sha256 24810a0a4e19405d3ee2df48831ef2b8dcbd1e57a2b29dab4c7d87dd602f1cae, generated 2026-12-26T19:39:32Z, completeness 68/68)"
+    }
+  },
+  "va_layout": {
+    "active_band": "classic",
+    "bits": 39,
+    "canonical_top_byte": 255,
+    "kernel_va_ranges": [
+      [
+        18446743523953737728,
+        18446744069414584320
+      ],
+      [
+        18446741874686296064,
+        18446742424442109952
+      ]
+    ],
+    "kind": "kernel_va_layout",
+    "preserve_tag": false,
+    "schema": 1,
+    "sign_bit": 274877906944,
+    "sign_extend_mask": 18446743523953737728,
+    "tag_bits": 8,
+    "tag_mask": 18374686479671623680,
+    "tag_shift": 56,
+    "top_byte_tag": false,
+    "va_mask": 549755813887
+  }
+}

@@ -14,5 +14,6 @@
 #import "plug_amfi.h"
 #import "CCBitmapWriter.h"
 #import "TerminusCore/PlugTerminus.h"
+#import "RemoteCall/PlugRemoteCall.h"
 
 #endif /* PLUG_BRIDGING_HEADER_H */

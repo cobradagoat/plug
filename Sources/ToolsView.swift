@@ -109,8 +109,9 @@ struct ToolsView: View {
     private var kernelSection: some View {
         Section {
             toolLink(.terminus)
+            toolLink(.remotecall)
         } header: {
-            Text("Kernel")
+            Text("Kernel & SpringBoard")
         } footer: {
             Text("Terminus ANE kernel read/write for iOS 27.0–27.2.1. Static profiles are used when present; otherwise the exact-build kernelcache is downloaded and KPF derives the device profile and offsets automatically.")
         }

@@ -37,7 +37,11 @@ targets:
         excludes:
           - "Info.plist"
           - "TerminusCore/terminus/resources"
+          - "RemoteCall/device_profiles"
       - path: Sources/TerminusCore/terminus/resources
+        type: group
+        buildPhase: resources
+      - path: Sources/RemoteCall/device_profiles
         type: group
         buildPhase: resources
     settings:
@@ -64,6 +68,7 @@ targets:
           - $(SRCROOT)/Sources
           - $(SRCROOT)/Sources/Airlift
           - $(SRCROOT)/Sources/TerminusCore
+          - $(SRCROOT)/Sources/RemoteCall
           - $(SRCROOT)/Sources/TerminusCore/terminus/krw
           - $(SRCROOT)/Sources/TerminusCore/terminus/kaslr
           - $(SRCROOT)/Sources/TerminusCore/terminus/kpf

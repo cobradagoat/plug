@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "status": "runtime-validated",
+  "machine": "iPhone16,2",
+  "build": "24A446",
+  "kernel_sha256": "71d3232aff357cf0e26d7252230cbcbc366b1f48d902de3d7fa5c13feea6f243",
+  "ane_interface": "com.apple.driver.AppleH16ANEInterface",
+  "addresses": {
+    "static_kernel_base": "0xfffffff00700c000",
+    "image_size": "0x44dc000",
+    "text_exec_base": "0xfffffff00a78c000",
+    "text_exec_probe_size": "0x100000",
+    "host_vm_info64_control_base": "0xfffffff00b2dc0f0",
+    "host_vm_info64_data_base": "0xfffffff00b36a650",
+    "host_vm_info64_size": "0x1a0",
+    "bulk_read_control_base": "0xfffffff00b2dc1e0",
+    "bulk_read_data_base": "0xfffffff00b36a8ec",
+    "bulk_read_ack_control_base": "0xfffffff00b2dc118",
+    "bulk_read_ack_data_base": "0xfffffff00b36a7f0",
+    "trace_ring_base": "0xfffffff00b4a6520",
+    "trace_ring_counter": "0xfffffff00b4be520",
+    "scratch_base": "0xfffffff00b4bb520",
+    "scratch_size": "0x3000"
+  },
+  "evidence": {
+    "host_stats_signature": "0xfffffff00a7d4a28",
+    "host_stats_variant": "umull",
+    "graphics_data_base": "0xfffffff00b4a1af8",
+    "graphics_data_size": "0x1ca48",
+    "scratch_derivation": "final 0x3000 bytes of the live writable IOMobileGraphics trace ring, ending at trace_ring_counter",
+    "scratch_file_range": "0xfffffff00b4bb520-0xfffffff00b4be520",
+    "ane_read_result_planes": [
+      237,
+      238
+    ],
+    "ane_read_context_planes": [
+      251,
+      252
+    ],
+    "ane_write_max_sink_planes": [
+      93,
+      94
+    ],
+    "hwx_cpu_subtype": 7,
+    "zero_map_count": 2,
+    "read_post_object_link_offset": "0x2710",
+    "carrier_geometry": "H18 carrier geometry from the iPhone18,1 / 24A446 port, with A17 HWX subtype 7",
+    "ane_runtime_note": "The 24A446 AppleH16ANEInterface kext UUID E437042A-18B5-364E-B6CB-349A7D25D8F2 is the same H18-layout kext used by the iPhone18,1 port. The earlier H16 geometry (read 235/236, write 91/92, zeroMapCount 1) caused a kernel panic in aned at 12:59:04; this profile switches to H18 geometry.",
+    "ane_kext_uuid": "E437042A-18B5-364E-B6CB-349A7D25D8F2",
+    "ane_zero_redirect_planes": [
+      103,
+      104
+    ],
+    "panic_evidence": "panic-full-2026-12-26-125904.0002.ips: data abort at AppleH16ANEInterface, panicked task aned (pid 310), far=0x68, kernel slide 0x4816c000. The H16 model load had been accepted but the carrier geometry was wrong.",
+    "validation": {
+      "date": "2026-12-26T13:03:50+08:00",
+      "kaslr_slide": "0x3480c000",
+      "runtime_base": "0xfffffff03b818000",
+      "capabilities": "0xbff",
+      "init": "KRW_API INIT ready",
+      "proof": "KRW PROOF PASS total_ms=99150",
+      "read": "CLEAN_READ PASS target=0xfffffff03fcc9d30 size=0x18 qwords=3 target_mutation=0",
+      "write": "KWRITE PASS target=0xfffffff03fcc9d33 size=0xd unaligned=1 cross_qword=1 neighbors=preserved restore=exact",
+      "probe": "KRW_API PROBE PASS",
+      "log": "RegionSwitch/PoC/AppLanguage/results/krw-probe-iphone16,2-0.3.4-PASS.log",
+      "scope": "KASLR and mapped kernel read/write/restore proof; RemoteCall demo not tested"
+    }
+  },
+  "runtime_validated": true,
+  "templates_validated": true,
+  "templates": [
+    {
+      "name": "read_template",
+      "sha256": "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
+      "size": 65536
+    },
+    {
+      "name": "write_max_template",
+      "sha256": "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
+      "size": 81920
+    },
+    {
+      "name": "write_exact6_template",
+      "sha256": "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
+      "size": 81920
+    },
+    {
+      "name": "zero_h18_template",
+      "sha256": "c12e9328a4a7a0c16a402ad9a9706ba77c3a480853ebaab8f4db116c8747b83d",
+      "size": 81920
+    }
+  ],
+  "capabilities": [
+    "BootKCRead",
+    "BootKCWrite",
+    "UnalignedBufferIO",
+    "ExactRelayRestore",
+    "TransientZeroWrite",
+    "ArbitraryMappedRead",
+    "ArbitraryMappedWrite",
+    "CrossQwordIO",
+    "CrossPageIO",
+    "NeighborPreserving",
+    "PersistentLifecycle"
+  ],
+  "remotecall": {
+    "target": "RCDemoTargetX1Phone24A446",
+    "duo_target": "KRWDuoRemoteCallTarget24A446H18Phone16",
+    "allproc": "0xfffffff00b31da48",
+    "pid_hash_descriptor": "0xfffffff00b3a4208",
+    "platform_task_policy": "0 (unresolved); bypass skipped",
+    "thread_control_port": "0x448",
+    "thread_t_tro": "0x410",
+    "thread_task_threads": "0x400",
+    "thread_mutex_lck_mtx_data": "0x438",
+    "thread_ctid": "0x4e8",
+    "thread_ipc_active": "0x42b",
+    "thread_ast": "0x42c",
+    "thread_size": "0x5d0",
+    "thread_zone_element_size": "0x7d0",
+    "thread_mach_exc": [
+      "0x3b0",
+      "0x3b4",
+      "0x3b8",
+      "0x3c0"
+    ],
+    "status": "RemoteCall milestone validated: getpid=37 (SpringBoard) and overlay window PASS",
+    "note": "iPhone16,2/24A446 uses the old 0xfffffff... 39-bit VA kernel layout. Thread offsets are the x1 24A446 table minus 0x10; ast 0x42c and the four mach_exc stores 0x3b0/0x3b4/0x3b8/0x3c0 were confirmed in the kernelcache disassembly (function at 0xfffffff00a8343c0). Worker pointer canonicalization must use the 39-bit layout (mask 0x7fffffffff, sign 0x4000000000).",
+    "proc_pid_hash_link": "0xa0",
+    "proc_pid": "0x60",
+    "proc_stat": "0x64",
+    "proc_task": "derived at runtime from proc_ro->pr_task (proc+0x18, ro+0x8)",
+    "pgrp_hash": "0xfffffff00b3a4218",
+    "session_hash": "0xfffffff00b3a5218",
+    "validation": {
+      "date": "2026-12-26",
+      "result": "RC DUO PASS function=remote-call pid=37 thread=0xffffffe5ec4bb870",
+      "overlay": "RC DUO CALL overlay=PASS window=0x00000078231d9c00 image_view=0x0000007815e9a800 restore=outer-run-loop",
+      "restore": "RC DUO RESTORE fields=exact verified=1 repeat_exception=0",
+      "reboot": "target_handler_retained=1 reason=threads-ro-rotated reboot_required=1"
+    },
+    "proc_ro": "0x18",
+    "proc_ro_pr_task": "0x8",
+    "proc_ro_ucred": "0x30",
+    "ucred_cr_label": "0x78",
+    "label_amfi": "0x8",
+    "label_sandbox": "0x10",
+    "proc_flag": "0x454",
+    "proc_textvp": "0x538",
+    "proc_fd": "0xd0",
+    "proc_name": "0x56d",
+    "task_map": "0x28",
+    "task_threads_next": "0x50",
+    "task_itk_space": "0x310",
+    "task_exc_guard": "0x614",
+    "thread_options": "0xc8",
+    "thread_task_threads_next": "0x400",
+    "thread_machine_upcb": "0x110",
+    "thread_machine_contextdata": "0x108",
+    "thread_machine_kstackptr": "0x150",
+    "thread_machine_rop_pid": "0x1c8",
+    "thread_machine_jop_pid": "0x1d0",
+    "thread_mach_exc_info_os_reason": "0x3b0",
+    "thread_mach_exc_info_exception_type": "0x3b4",
+    "thread_mach_exc_info_code": "0x3b8",
+    "thread_ro_tro_proc": "0x18",
+    "thread_ro_tro_task": "0x28",
+    "vm_map_hdr": "0x0",
+    "vm_map_header_nentries": "0x28",
+    "vm_map_header_links_next": "0x0",
+    "vm_map_entry_links_next": "0x8",
+    "vm_map_entry_vme_object_or_delta": "0x28",
+    "vm_map_entry_vme_alias": "0x30",
+    "vm_object_vo_un1_vou_size": "0x18",
+    "vm_object_ref_count": "0x28",
+    "vm_named_entry_backing_copy": "0x10",
+    "vm_named_entry_size": "0x20",
+    "ipc_space_is_table": "0x48",
+    "ipc_entry_ie_object": "0x0",
+    "ipc_port_ip_kobject": "0x50",
+    "sizeof_ipc_entry": "0x18",
+    "namecache_nc_vp": "0x50",
+    "namecache_nc_child_tqe_next": "0x10",
+    "namecache_nc_dvp": "0x48",
+    "namecache_nc_name": "0x60",
+    "vnode_v_ncchildren_tqh_first": "0x30",
+    "vm_map_entry_flags": "0x38",
+    "vm_map_entry_start": "0x10",
+    "vm_map_entry_end": "0x18",
+    "vm_map_entry_size": "0x40",
+    "vm_map_page_shift": "0x2c",
+    "vm_map_lock": "0x30",
+    "vm_map_pmap": "0x58",
+    "vm_map_entry_wired_count": "0x3c",
+    "vm_map_copy_first_entry": "0x0",
+    "evidence": {
+      "lara_offsets_db": "Ping-2o/ios-offsets-db profiles/lara/iphone16,2-24a446.json (Ed25519-signed, profile sha256 7b67e7556eff535845d3eb6a4f33c7775b61fb484b3fc207cb735da317af6022, generated 2026-12-26T19:39:32Z, completeness 68/68)"
+    }
+  },
+  "va_layout": {
+    "active_band": "classic",
+    "bits": 39,
+    "canonical_top_byte": 255,
+    "kernel_va_ranges": [
+      [
+        18446743523953737728,
+        18446744069414584320
+      ],
+      [
+        18446741874686296064,
+        18446742424442109952
+      ]
+    ],
+    "kind": "kernel_va_layout",
+    "preserve_tag": false,
+    "schema": 1,
+    "sign_bit": 274877906944,
+    "sign_extend_mask": 18446743523953737728,
+    "tag_bits": 8,
+    "tag_mask": 18374686479671623680,
+    "tag_shift": 56,
+    "top_byte_tag": false,
+    "va_mask": 549755813887
+  }
+}
