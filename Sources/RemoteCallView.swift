@@ -118,7 +118,7 @@ final class RemoteCallModel: ObservableObject {
         resultMessage = "Applying home layout…"
         let (d, c, r, h) = (dockIcons, homeCols, homeRows, hideLabels)
         workQueue.async { [weak self] in
-            let ok = PlugRemoteCallApplySBCustomizer(d, c, r, h, false, 24, 24, false, nil)
+            let ok = PlugRemoteCallApplySBCustomizer(Int32(d), Int32(c), Int32(r), h, false, 24, 24, false, nil)
             DispatchQueue.main.async {
                 self?.resultMessage = ok ? "Dock & grid applied" : "Dock & grid failed — see log"
                 self?.refresh()
