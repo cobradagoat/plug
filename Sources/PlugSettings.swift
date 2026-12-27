@@ -187,6 +187,7 @@ enum PlugTool: String, CaseIterable, Identifiable {
         case .multi: return "square.stack.3d.up.fill"
         case .animationsFonts: return "textformat.size"
         case .dylibs: return "puzzlepiece.extension.fill"
+        case .terminus: return "memorychip.fill"
         case .badges: return "app.badge.fill"
         case .systemActions: return "wrench.and.screwdriver.fill"
         case .videoWallpapers: return "film.fill"
