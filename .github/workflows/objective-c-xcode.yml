@@ -1,4 +1,4 @@
-  name: Build Terminus KRW IPA
+name: Build Terminus KRW IPA
 on: [push, workflow_dispatch]
 jobs:
   build:
