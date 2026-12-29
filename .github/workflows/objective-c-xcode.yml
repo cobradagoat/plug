@@ -1,31 +1,29 @@
-name: Build Terminus KRW + Plug
+  name: Build Terminus KRW IPA
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Randomblock1/theos-action@v1
       - name: Clone Terminus
         run: git clone https://github.com/Revealer-team/Terminus.git terminus
-      - name: Build Terminus KRW library
+      - name: Build Terminus scheme
         run: |
           cd terminus
-          xcodebuild -project Terminus.xcodeproj -scheme KRW -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
-      - name: Build KRW-Only app
-        run: |
-          export THEOS=$HOME/theos
-          make package FINALPACKAGE=1 PACKAGE_FORMAT=ipa
-      - name: Build PlugBanner tweak
-        run: |
-          export THEOS=$HOME/theos
-          cd plugbanner
-          make package FINALPACKAGE=1 PACKAGE_FORMAT=deb
+          xcodebuild -project Terminus.xcodeproj \
+            -scheme Terminus \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ARCHS=arm64e \
+            build
+          APP=$(find . -name "Terminus.app" -path "*Release-iphoneos*" | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r TerminusKRW.ipa Payload/
       - uses: actions/upload-artifact@v4
         with:
-          name: KRW-Only-IPA
-          path: packages/*.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PlugBanner-deb
-          path: plugbanner/packages/*.deb
+          name: Terminus-KRW-IPA
+          path: terminus/TerminusKRW.ipa
