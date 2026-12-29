@@ -1,0 +1,31 @@
+name: Build Terminus KRW + Plug
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Randomblock1/theos-action@v1
+      - name: Clone Terminus
+        run: git clone https://github.com/Revealer-team/Terminus.git terminus
+      - name: Build Terminus KRW library
+        run: |
+          cd terminus
+          xcodebuild -project Terminus.xcodeproj -scheme KRW -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+      - name: Build KRW-Only app
+        run: |
+          export THEOS=$HOME/theos
+          make package FINALPACKAGE=1 PACKAGE_FORMAT=ipa
+      - name: Build PlugBanner tweak
+        run: |
+          export THEOS=$HOME/theos
+          cd plugbanner
+          make package FINALPACKAGE=1 PACKAGE_FORMAT=deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KRW-Only-IPA
+          path: packages/*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlugBanner-deb
+          path: plugbanner/packages/*.deb
